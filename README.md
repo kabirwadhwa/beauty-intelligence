@@ -1,0 +1,41 @@
+# Beauty Intelligence
+
+A multi-retailer beauty intelligence platform. Each retailer (tenant) loads its till, CRM and product data;
+the platform resolves customers and products, decides who to contact with what, sends audiences to the CRM and
+to store staff, and measures the lift against a holdout. A shared external knowledge base and anonymised
+cross-retailer benchmarks sit on top.
+
+| Layer | Status | Where |
+|---|---|---|
+| Purchase (till extracts) | Live: back-office CSV + daily xlsx | `src/beautyintel/ingest/asw.py`, `pbi.py` |
+| CRM | Live: customer CSV (Insider format, mappable). API push: pending access | `ingest/crm.py` |
+| Product | Live from till designations; Beauty PIM feed to connect | `sql/canonical.sql` (`core.variant`) |
+| Decisions | Christmas comeback, replenish, win back, 10% holdout | `sql/decisions.sql` |
+| Activation | CRM audience CSV, holdout list, per-store staff lists, decision log | `pipeline.export` |
+| Measurement | Test vs holdout buy rate, 95% interval, incremental revenue | `pipeline.measure` |
+| Media & analytics | Read in the web app through Windsor.ai | `web/` |
+| External intelligence | Shared knowledge base (platform admins write) | `kb.py` |
+| Benchmarks | Cohort medians, published only with 3+ retailers | `benchmark.py` |
+| API | Per-tenant API keys and roles | `api/app.py` |
+
+## Quick start (synthetic data)
+```bash
+make install
+cp config/tenants.example.yaml config/tenants.yaml   # then edit
+export BI_HOME=./var
+bi synthetic var/inbox/demo --customers 5000
+# add a tenant 'demo' to config/tenants.yaml first
+bi ingest-asw demo --detail "var/inbox/demo/Detail.csv" --rapport "var/inbox/demo/Rapport IT.csv" --batch demo
+bi ingest-crm demo var/inbox/demo/customers.csv
+bi run demo && bi export demo
+bi key-create demo analyst --label "me"     # prints a key once
+make api                                     # http://localhost:8080/docs
+```
+`make test` runs the suite on synthetic retailers; no real data is ever needed or committed.
+
+## Docs
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): layers, data model, tenancy
+- [docs/RUNBOOK.md](docs/RUNBOOK.md): weekly operations, adding data, fulfilling audience requests, measuring
+- [docs/ONBOARDING.md](docs/ONBOARDING.md): adding a new retailer
+- [docs/SECURITY.md](docs/SECURITY.md): GDPR roles, pseudonymisation, keys, retention
+- [docs/PRODUCTION.md](docs/PRODUCTION.md): hosting plan and what is still needed

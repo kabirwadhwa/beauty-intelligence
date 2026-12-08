@@ -1,0 +1,20 @@
+# Local run: API on http://localhost:8080. Data, keys and exports live in ./var (git-ignored).
+services:
+  api:
+    build: .
+    ports: ["8080:8080"]
+    environment:
+      BI_TENANTS: /app/config/tenants.yaml
+    volumes:
+      - ./var:/var/bi
+      - ./config/tenants.yaml:/app/config/tenants.yaml:ro
+  pipeline:
+    build: .
+    profiles: ["jobs"]
+    entrypoint: ["bi"]
+    environment:
+      BI_TENANTS: /app/config/tenants.yaml
+    volumes:
+      - ./var:/var/bi
+      - ./config/tenants.yaml:/app/config/tenants.yaml:ro
+      - ./inbox:/inbox:ro

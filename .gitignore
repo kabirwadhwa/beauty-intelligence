@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+data/
+secrets/
+*.duckdb
+*.duckdb.wal
+exports/
+.pytest_cache/
+*.egg-info/
+config/tenants.yaml

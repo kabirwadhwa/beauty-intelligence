@@ -1,0 +1,12 @@
+# Copy to config/tenants.yaml (git-ignored) and edit. One entry per retailer.
+# params override the engine defaults in src/beautyintel/pipeline.py (DEFAULTS).
+tenants:
+  mrn:
+    name: Marionnaud
+    country: FR
+    currency: EUR
+    eshop_store_codes: [1050]
+    benchmark_opt_in: true
+    params:
+      campaign: xmas26
+      excluded_brand_codes: "1853"   # gift cards

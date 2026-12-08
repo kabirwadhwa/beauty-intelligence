@@ -1,0 +1,69 @@
+"""Command line: `bi <command>`. Run `bi -h` for the list."""
+from __future__ import annotations
+import argparse
+import json
+import sys
+
+from . import benchmark, control, kb, pipeline
+from .ingest import asw, crm, pbi
+from .tenancy import connect, get_tenant
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="bi")
+    sp = ap.add_subparsers(dest="cmd", required=True)
+    a = sp.add_parser("ingest-asw"); a.add_argument("tenant"); a.add_argument("--detail", required=True); a.add_argument("--rapport", required=True); a.add_argument("--batch", required=True)
+    a = sp.add_parser("ingest-daily"); a.add_argument("tenant"); a.add_argument("files", nargs="+")
+    a = sp.add_parser("ingest-crm"); a.add_argument("tenant"); a.add_argument("file")
+    a = sp.add_parser("run", help="rebuild model and decisions"); a.add_argument("tenant"); a.add_argument("--set", nargs="*", default=[], help="KEY=VALUE parameter overrides")
+    a = sp.add_parser("export"); a.add_argument("tenant"); a.add_argument("--per-store", type=int, default=25)
+    a = sp.add_parser("fulfil", help="build files for pending audience requests"); a.add_argument("tenant")
+    a = sp.add_parser("measure"); a.add_argument("tenant"); a.add_argument("log"); a.add_argument("--days", type=int, default=28)
+    a = sp.add_parser("override"); a.add_argument("tenant"); a.add_argument("axe"); a.add_argument("--famille"); a.add_argument("--days", type=int)
+    a = sp.add_parser("key-create"); a.add_argument("tenant", help="tenant id, or * for platform"); a.add_argument("role", choices=control.ROLES); a.add_argument("--label", default="")
+    a = sp.add_parser("key-revoke"); a.add_argument("key")
+    a = sp.add_parser("benchmark-contribute"); a.add_argument("tenant"); a.add_argument("period"); a.add_argument("date_from"); a.add_argument("date_to")
+    a = sp.add_parser("benchmark-show"); a.add_argument("period"); a.add_argument("--tenant")
+    a = sp.add_parser("kb-import"); a.add_argument("file")
+    a = sp.add_parser("synthetic", help="generate a synthetic retailer's source files"); a.add_argument("out"); a.add_argument("--customers", type=int, default=3000); a.add_argument("--seed", type=int, default=1)
+    x = ap.parse_args(argv)
+    out = None
+    if x.cmd == "ingest-asw":
+        get_tenant(x.tenant); con = connect(x.tenant, with_pid=True); out = asw.load(con, x.detail, x.rapport, x.batch); con.close()
+    elif x.cmd == "ingest-daily":
+        get_tenant(x.tenant); con = connect(x.tenant, with_pid=True); out = [pbi.load(con, f) for f in x.files]; con.close()
+    elif x.cmd == "ingest-crm":
+        get_tenant(x.tenant); con = connect(x.tenant, with_pid=True); out = crm.load(con, x.file); con.close()
+    elif x.cmd == "run":
+        out = pipeline.build(x.tenant, dict(s.split("=", 1) for s in x.set))
+    elif x.cmd == "export":
+        out = pipeline.export(x.tenant, per_store=x.per_store)
+    elif x.cmd == "fulfil":
+        c = control.connect(); reqs = c.execute("select id, name, filters from audience_request where tenant=? and status='requested'", [x.tenant]).fetchall()
+        out = []
+        for rid, name, filters in reqs:
+            res = pipeline.fulfil_request(x.tenant, {"name": name, "filters": json.loads(filters)})
+            c.execute("update audience_request set status='ready', result=? where id=?", [json.dumps(res), rid]); out.append(res)
+        c.close()
+    elif x.cmd == "measure":
+        out = pipeline.measure(x.tenant, x.log, x.days)
+    elif x.cmd == "override":
+        pipeline.set_usage_override(x.tenant, x.axe, x.famille, x.days, by="cli"); out = "saved; applies on next run"
+    elif x.cmd == "key-create":
+        out = {"key": control.create_key(x.tenant, x.role, x.label), "note": "shown once; store it in your secret manager"}
+    elif x.cmd == "key-revoke":
+        control.revoke_key(x.key); out = "revoked"
+    elif x.cmd == "benchmark-contribute":
+        out = benchmark.contribute(x.tenant, x.period, x.date_from, x.date_to)
+    elif x.cmd == "benchmark-show":
+        out = benchmark.cohort(x.period, x.tenant)
+    elif x.cmd == "kb-import":
+        n, errs = kb.import_csv(x.file); out = {"imported": n, "errors": errs[:50]}
+    elif x.cmd == "synthetic":
+        from .synthetic import generate
+        out = generate(x.out, customers=x.customers, seed=x.seed)
+    print(json.dumps(out, indent=2, default=str))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
