@@ -30,6 +30,9 @@ def main(argv=None):
     a = sp.add_parser("insider-analytics", help="pull Insider campaign and journey results (read-only keys)"); a.add_argument("tenant", nargs="?")
     a.add_argument("--from", dest="d_from"); a.add_argument("--to", dest="d_to"); a.add_argument("--channels", default="email,architect", help="email,sms,architect")
     a.add_argument("--sms-ids", default="", help="comma-separated SMS campaign ids"); a.add_argument("--check", action="store_true"); a.add_argument("--dry-run", action="store_true")
+    a = sp.add_parser("insider-csv", help="no API key: write CSVs per action for Insider's segment upload (holdout left out)"); a.add_argument("tenant"); a.add_argument("--request")
+    a = sp.add_parser("insider-import", help="no API key: load analytics exports from the Insider panel (xlsx/csv)"); a.add_argument("tenant"); a.add_argument("files", nargs="+")
+    a.add_argument("--from", dest="d_from", required=True); a.add_argument("--to", dest="d_to", required=True); a.add_argument("--channel", help="email, sms, whatsapp, journey... (default: from file name or a Channel column)")
     a = sp.add_parser("synthetic", help="generate a synthetic retailer's source files"); a.add_argument("out"); a.add_argument("--customers", type=int, default=3000); a.add_argument("--seed", type=int, default=1)
     x = ap.parse_args(argv)
     out = None
@@ -98,6 +101,30 @@ def main(argv=None):
             saved = 0 if x.dry_run else pipeline.save_campaign_results(x.tenant, rows)
             out = {"from": d_from, "to": d_to, "status": status, "rows": len(rows), "saved": saved, "dry_run": x.dry_run,
                    "revenue": round(sum(r["revenue"] or 0 for r in rows if r["source"] != "insider_architect"), 2)}
+    elif x.cmd == "insider-csv":
+        from .config import settings
+        from .connectors.insider_files import segment_files
+        get_tenant(x.tenant)
+        where = "true"
+        if x.request:
+            c = control.connect(); r = c.execute("select filters from audience_request where id=? and tenant=?", [x.request, x.tenant]).fetchone(); c.close()
+            if not r: raise SystemExit("no such audience request for this tenant")
+            where = pipeline.audience_where(json.loads(r[0]))
+        rows = pipeline.insider_rows(x.tenant, where, with_ids=True)
+        as_of = rows[0]["as_of"] if rows else "none"
+        files = segment_files(rows, settings().export_dir / x.tenant / "insider", as_of)
+        pipeline.log_activation(x.tenant, "insider_csv", rows[0]["campaign"] if rows else "", sum(f["users"] for f in files), 0, False, x.request or "")
+        out = {"files": files, "holdout_left_out": sum(r["grp"] == "holdout" for r in rows)}
+    elif x.cmd == "insider-import":
+        from datetime import date
+        from .connectors.insider_files import read_report
+        get_tenant(x.tenant)
+        d_from, d_to = date.fromisoformat(x.d_from), date.fromisoformat(x.d_to)
+        rows, per = [], {}
+        for f in x.files:
+            r = read_report(f, d_from, d_to, x.channel); rows += r; per[f] = len(r)
+        out = {"files": per, "saved": pipeline.save_campaign_results(x.tenant, rows),
+               "revenue": round(sum(r["revenue"] or 0 for r in rows if r["name"] != "Overall"), 2)}
     elif x.cmd == "synthetic":
         from .synthetic import generate
         out = generate(x.out, customers=x.customers, seed=x.seed)

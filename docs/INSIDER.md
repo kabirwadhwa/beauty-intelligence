@@ -70,3 +70,20 @@ Rows land in the tenant's `ops.campaign_result` (one row per campaign or journey
 Limits: email 100 req/min, Architect 200 req/min (the client paces itself and backs off on 429). Architect ranges are split into 90-day windows.
 Revenue: don't add Architect revenue to email/SMS revenue, and query one conversion goal at a time (default 0 = Purchase).
 SMS needs campaign ids for now: Insider's SMS campaign-list endpoint is not wired in until it is verified against a real key.
+
+## Without API keys: files both ways
+
+Until the keys are authorised, the same flow runs on files.
+
+**Out (audience → Insider).** `bi insider-csv mrn [--request ID]` writes one CSV per action to
+`exports/mrn/insider/insider_segment_<action>_<as_of>.csv`, test group only (holdout left out, so it can never be contacted).
+Columns: insider_id, customer_id, uuid, then the bi_* attributes. Upload each file in Insider as a static segment
+(Audience → Segments → Create → Static Segment / CSV upload), mapping the identifier column your account uses
+(Insider ID or customer ID; uuid is often blank). Build the journey on that segment.
+
+**In (results → platform).** Export from the Insider panel, then `bi insider-import mrn FILE... --from YYYY-MM-DD --to YYYY-MM-DD [--channel email]`.
+- Email: Messaging → Email → Analytics → pick dates → Export → Campaign Analytics (Excel, one row per campaign).
+- Architect: open each journey → Analytics → export (journey x channel; covers WhatsApp, SMS, push inside journeys).
+- SMS / WhatsApp standalone campaigns: their Analytics page export.
+Excel or CSV, English or French headers, title rows above the table are fine; files with no extension are sniffed.
+Rows land in `ops.campaign_result`, the same table the API pull fills, so nothing changes when the keys arrive.

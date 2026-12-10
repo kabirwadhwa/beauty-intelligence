@@ -155,11 +155,12 @@ def set_usage_override(tid: str, axe: str, famille: str | None, days: int | None
     con.close()
 
 
-def insider_rows(tid: str, where: str = "true", limit: int | None = None) -> list[dict]:
+def insider_rows(tid: str, where: str = "true", limit: int | None = None, with_ids: bool = False) -> list[dict]:
     """Reachable recommendations (test and holdout) as rows for the Insider connector."""
     con = connect(tid, read_only=True)
     lim = f"limit {int(limit)}" if limit else ""
-    cur = con.execute(f"""select r.crm_user_id, r.action, r.reason, r.suggested_product, r.top_brand brand, r.grp, r.score, r.as_of,
+    ids = ", (select first(c.crm_customer_id) from raw.crm_customer c where c.crm_user_id = r.crm_user_id) crm_customer_id, (select first(c.web_uuid) from raw.crm_customer c where c.crm_user_id = r.crm_user_id) web_uuid" if with_ids else ""
+    cur = con.execute(f"""select r.crm_user_id{ids}, r.action, r.reason, r.suggested_product, r.top_brand brand, r.grp, r.score, r.as_of,
         case when r.store_code in (select store_code from core.store where channel = 'store' and last_seen >= (select as_of - 14 from core.run_meta))
              then r.store_code end store_code, m.campaign_key campaign
         from core.recommendation r, core.run_meta m where r.reachable and r.crm_user_id is not null and ({where}) order by r.overall_rank {lim}""")
