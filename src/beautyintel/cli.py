@@ -25,6 +25,8 @@ def main(argv=None):
     a = sp.add_parser("benchmark-contribute"); a.add_argument("tenant"); a.add_argument("period"); a.add_argument("date_from"); a.add_argument("date_to")
     a = sp.add_parser("benchmark-show"); a.add_argument("period"); a.add_argument("--tenant")
     a = sp.add_parser("kb-import"); a.add_argument("file")
+    a = sp.add_parser("insider-check", help="check Insider credentials without changing anything")
+    a = sp.add_parser("insider-push", help="write this run's decisions onto Insider profiles"); a.add_argument("tenant"); a.add_argument("--dry-run", action="store_true"); a.add_argument("--limit", type=int); a.add_argument("--request", help="audience request id to push instead of the whole run")
     a = sp.add_parser("synthetic", help="generate a synthetic retailer's source files"); a.add_argument("out"); a.add_argument("--customers", type=int, default=3000); a.add_argument("--seed", type=int, default=1)
     x = ap.parse_args(argv)
     out = None
@@ -59,6 +61,23 @@ def main(argv=None):
         out = benchmark.cohort(x.period, x.tenant)
     elif x.cmd == "kb-import":
         n, errs = kb.import_csv(x.file); out = {"imported": n, "errors": errs[:50]}
+    elif x.cmd == "insider-check":
+        from .connectors.insider import InsiderClient
+        out = InsiderClient().check()
+    elif x.cmd == "insider-push":
+        from .connectors.insider import InsiderClient, user_payload
+        where = "true"
+        if x.request:
+            c = control.connect(); r = c.execute("select filters from audience_request where id=? and tenant=?", [x.request, x.tenant]).fetchone(); c.close()
+            if not r: raise SystemExit("no such audience request for this tenant")
+            where = pipeline.audience_where(json.loads(r[0]))
+        rows = pipeline.insider_rows(x.tenant, where, x.limit)
+        res = InsiderClient().upsert([user_payload(r) for r in rows], dry_run=x.dry_run) if rows else None
+        camp = rows[0]["campaign"] if rows else ""
+        if res: pipeline.log_activation(x.tenant, "insider", camp, res.users_sent, res.users_failed, x.dry_run, x.request or "")
+        out = {"campaign": camp, "users": len(rows), "test": sum(r["grp"] == "test" for r in rows), "holdout": sum(r["grp"] == "holdout" for r in rows),
+               "dry_run": x.dry_run, "sent": res.users_sent if res else 0, "failed": res.users_failed if res else 0, "requests": res.requests if res else 0,
+               "errors": res.errors if res else []}
     elif x.cmd == "synthetic":
         from .synthetic import generate
         out = generate(x.out, customers=x.customers, seed=x.seed)

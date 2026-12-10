@@ -8,7 +8,7 @@ cross-retailer benchmarks sit on top.
 | Layer | Status | Where |
 |---|---|---|
 | Purchase (till extracts) | Live: back-office CSV + daily xlsx | `src/beautyintel/ingest/asw.py`, `pbi.py` |
-| CRM | Live: customer CSV (Insider format, mappable). API push: pending access | `ingest/crm.py` |
+| CRM | Live: customer CSV (Insider format, mappable). Insider push built, awaiting key | `ingest/crm.py`, `connectors/insider.py` |
 | Product | Live from till designations; Beauty PIM feed to connect | `sql/canonical.sql` (`core.variant`) |
 | Decisions | Christmas comeback, replenish, win back, 10% holdout | `sql/decisions.sql` |
 | Activation | CRM audience CSV, holdout list, per-store staff lists, decision log | `pipeline.export` |
@@ -39,3 +39,4 @@ make api                                     # http://localhost:8080/docs
 - [docs/ONBOARDING.md](docs/ONBOARDING.md): adding a new retailer
 - [docs/SECURITY.md](docs/SECURITY.md): GDPR roles, pseudonymisation, keys, retention
 - [docs/PRODUCTION.md](docs/PRODUCTION.md): hosting plan and what is still needed
+- [docs/INSIDER.md](docs/INSIDER.md): Insider connector, credentials and segment set-up

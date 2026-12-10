@@ -153,3 +153,26 @@ def set_usage_override(tid: str, axe: str, famille: str | None, days: int | None
         if not 1 <= int(days) <= 730: raise ValueError("days must be 1..730")
         con.execute("insert into ops.usage_override(axe, famille, days, set_by) values (?,?,?,?)", [axe, famille, int(days), by])
     con.close()
+
+
+def insider_rows(tid: str, where: str = "true", limit: int | None = None) -> list[dict]:
+    """Reachable recommendations (test and holdout) as rows for the Insider connector."""
+    con = connect(tid, read_only=True)
+    lim = f"limit {int(limit)}" if limit else ""
+    cur = con.execute(f"""select r.crm_user_id, r.action, r.reason, r.suggested_product, r.top_brand brand, r.grp, r.score, r.as_of,
+        case when r.store_code in (select store_code from core.store where channel = 'store' and last_seen >= (select as_of - 14 from core.run_meta))
+             then r.store_code end store_code, m.campaign_key campaign
+        from core.recommendation r, core.run_meta m where r.reachable and r.crm_user_id is not null and ({where}) order by r.overall_rank {lim}""")
+    cols = [d[0] for d in cur.description]
+    out = [dict(zip(cols, x)) for x in cur.fetchall()]
+    con.close()
+    return out
+
+
+def log_activation(tid: str, destination: str, campaign: str, sent: int, failed: int, dry_run: bool, note: str = "") -> None:
+    con = connect(tid)
+    con.execute("""create table if not exists ops.activation_log(logged_at timestamp default current_timestamp, destination varchar, campaign varchar,
+        users_sent bigint, users_failed bigint, dry_run boolean, note varchar)""")
+    con.execute("insert into ops.activation_log(destination, campaign, users_sent, users_failed, dry_run, note) values (?,?,?,?,?,?)",
+                [destination, campaign, sent, failed, dry_run, note])
+    con.close()
