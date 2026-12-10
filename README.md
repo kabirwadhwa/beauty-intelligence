@@ -40,3 +40,4 @@ make api                                     # http://localhost:8080/docs
 - [docs/SECURITY.md](docs/SECURITY.md): GDPR roles, pseudonymisation, keys, retention
 - [docs/PRODUCTION.md](docs/PRODUCTION.md): hosting plan and what is still needed
 - [docs/INSIDER.md](docs/INSIDER.md): Insider connector, credentials and segment set-up
+- [docs/MEDIA.md](docs/MEDIA.md): Meta Ads, Google Ads and GA4 exports without paid connectors

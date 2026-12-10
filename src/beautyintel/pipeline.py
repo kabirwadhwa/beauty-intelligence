@@ -203,3 +203,24 @@ def save_campaign_results(tid: str, rows: list[dict]) -> int:
     finally:
         con.close()
     return len(rows)
+
+
+MEDIA_COLS = ("platform", "day", "campaign", "currency", "spend", "impressions", "clicks", "conversions", "revenue", "sessions", "file")
+
+
+def save_media(tid: str, rows: list[dict]) -> int:
+    """Upsert media rows into ops.media_daily, keyed by platform x day x campaign (re-importing a period replaces it)."""
+    con = connect(tid)
+    con.execute("""create table if not exists ops.media_daily(platform varchar, day date, campaign varchar, currency varchar, spend double,
+        impressions double, clicks double, conversions double, revenue double, sessions double, file varchar, loaded_at timestamp default current_timestamp)""")
+    con.execute("begin")
+    try:
+        for r in rows:
+            con.execute("delete from ops.media_daily where platform=? and day is not distinct from ? and campaign=?", [r["platform"], r["day"], r["campaign"]])
+            con.execute(f"insert into ops.media_daily({', '.join(MEDIA_COLS)}) values ({', '.join('?' * len(MEDIA_COLS))})", [r.get(c) for c in MEDIA_COLS])
+        con.execute("commit")
+    except Exception:
+        con.execute("rollback"); raise
+    finally:
+        con.close()
+    return len(rows)
