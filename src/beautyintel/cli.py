@@ -27,6 +27,9 @@ def main(argv=None):
     a = sp.add_parser("kb-import"); a.add_argument("file")
     a = sp.add_parser("insider-check", help="check Insider credentials without changing anything")
     a = sp.add_parser("insider-push", help="write this run's decisions onto Insider profiles"); a.add_argument("tenant"); a.add_argument("--dry-run", action="store_true"); a.add_argument("--limit", type=int); a.add_argument("--request", help="audience request id to push instead of the whole run")
+    a = sp.add_parser("insider-analytics", help="pull Insider campaign and journey results (read-only keys)"); a.add_argument("tenant", nargs="?")
+    a.add_argument("--from", dest="d_from"); a.add_argument("--to", dest="d_to"); a.add_argument("--channels", default="email,architect", help="email,sms,architect")
+    a.add_argument("--sms-ids", default="", help="comma-separated SMS campaign ids"); a.add_argument("--check", action="store_true"); a.add_argument("--dry-run", action="store_true")
     a = sp.add_parser("synthetic", help="generate a synthetic retailer's source files"); a.add_argument("out"); a.add_argument("--customers", type=int, default=3000); a.add_argument("--seed", type=int, default=1)
     x = ap.parse_args(argv)
     out = None
@@ -78,6 +81,23 @@ def main(argv=None):
         out = {"campaign": camp, "users": len(rows), "test": sum(r["grp"] == "test" for r in rows), "holdout": sum(r["grp"] == "holdout" for r in rows),
                "dry_run": x.dry_run, "sent": res.users_sent if res else 0, "failed": res.users_failed if res else 0, "requests": res.requests if res else 0,
                "errors": res.errors if res else []}
+    elif x.cmd == "insider-analytics":
+        from datetime import date, timedelta
+        from .connectors.insider_analytics import InsiderAnalytics, pull
+        ia = InsiderAnalytics()
+        if x.check:
+            out = ia.check()
+        else:
+            if not x.tenant: raise SystemExit("tenant required")
+            get_tenant(x.tenant)
+            d_to = date.fromisoformat(x.d_to) if x.d_to else date.today() - timedelta(days=1)
+            d_from = date.fromisoformat(x.d_from) if x.d_from else d_to - timedelta(days=29)
+            if d_from > d_to: raise SystemExit("--from is after --to")
+            rows, status = pull(ia, d_from, d_to, [c.strip() for c in x.channels.split(",") if c.strip()],
+                                [i.strip() for i in x.sms_ids.split(",") if i.strip()])
+            saved = 0 if x.dry_run else pipeline.save_campaign_results(x.tenant, rows)
+            out = {"from": d_from, "to": d_to, "status": status, "rows": len(rows), "saved": saved, "dry_run": x.dry_run,
+                   "revenue": round(sum(r["revenue"] or 0 for r in rows if r["source"] != "insider_architect"), 2)}
     elif x.cmd == "synthetic":
         from .synthetic import generate
         out = generate(x.out, customers=x.customers, seed=x.seed)

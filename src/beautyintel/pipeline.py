@@ -176,3 +176,29 @@ def log_activation(tid: str, destination: str, campaign: str, sent: int, failed:
     con.execute("insert into ops.activation_log(destination, campaign, users_sent, users_failed, dry_run, note) values (?,?,?,?,?,?)",
                 [destination, campaign, sent, failed, dry_run, note])
     con.close()
+
+
+CAMPAIGN_RESULT_COLS = ("source", "channel", "campaign_id", "name", "subject", "tags", "started", "period_from", "period_to",
+                        "sent", "delivered", "opens", "clicks", "conversions", "revenue", "unsubscribes", "bounces", "raw")
+
+
+def save_campaign_results(tid: str, rows: list[dict]) -> int:
+    """Upsert channel results (Insider email/SMS/journeys...) into ops.campaign_result, keyed by source, campaign, channel, period."""
+    con = connect(tid)
+    con.execute("""create table if not exists ops.campaign_result(source varchar, channel varchar, campaign_id varchar, name varchar,
+        subject varchar, tags varchar, started varchar, period_from date, period_to date, sent double, delivered double, opens double,
+        clicks double, conversions double, revenue double, unsubscribes double, bounces double, raw varchar,
+        pulled_at timestamp default current_timestamp)""")
+    con.execute("begin")
+    try:
+        for r in rows:
+            con.execute("delete from ops.campaign_result where source=? and campaign_id=? and channel=? and period_from=? and period_to=?",
+                        [r["source"], r["campaign_id"], r["channel"], r["period_from"], r["period_to"]])
+            con.execute(f"insert into ops.campaign_result({', '.join(CAMPAIGN_RESULT_COLS)}) values ({', '.join('?' * len(CAMPAIGN_RESULT_COLS))})",
+                        [r.get(c) for c in CAMPAIGN_RESULT_COLS])
+        con.execute("commit")
+    except Exception:
+        con.execute("rollback"); raise
+    finally:
+        con.close()
+    return len(rows)

@@ -44,3 +44,29 @@ Every push is logged in `ops.activation_log`.
 ## Safety
 `skip_hook = true` (no journey is triggered by the upsert), no events, no consent fields, 1,000 users and under 5 MB per request,
 backoff on 429/5xx, immediate stop on 403.
+
+## Campaign and journey results (read-only)
+
+Writes and reads use different keys on purpose. The UCD key can change profiles, so it stays the only write key.
+Results come from Insider's **Analytics** keys, which can only read reports.
+
+| What | Insider key type (Generate API Key) | Env var / network secret | Host | Header |
+|---|---|---|---|---|
+| Email campaigns (v2 list + statistics) | Analytics → Campaign Analytics → Email | `INSIDER_ANALYTICS_EMAIL_KEY` | analytics.api.useinsider.com | `X-INS-AUTH-KEY` |
+| SMS campaigns | Analytics → Campaign Analytics → SMS | `INSIDER_ANALYTICS_SMS_KEY` | sms.useinsider.com | `X-INS-AUTH-KEY` |
+| Architect journeys, every channel incl. WhatsApp and push | Analytics → Campaign Analytics → Architect | `INSIDER_ANALYTICS_ARCHITECT_KEY` | architect-analytics.api.useinsider.com | `Authorization: Bearer <key>` |
+
+Insider has no standalone WhatsApp analytics API; WhatsApp sent inside Architect journeys is reported per channel there.
+Architect emails are not in the email API, so pull both.
+
+```
+bi insider-analytics --check                          # which keys work, changes nothing
+bi insider-analytics mrn --from 2026-11-01 --to 2026-12-07 --dry-run
+bi insider-analytics mrn --from 2026-11-01 --to 2026-12-07   # saves to ops.campaign_result
+bi insider-analytics mrn --channels sms --sms-ids 123,456
+```
+
+Rows land in the tenant's `ops.campaign_result` (one row per campaign or journey x channel x period; re-running a period replaces it).
+Limits: email 100 req/min, Architect 200 req/min (the client paces itself and backs off on 429). Architect ranges are split into 90-day windows.
+Revenue: don't add Architect revenue to email/SMS revenue, and query one conversion goal at a time (default 0 = Purchase).
+SMS needs campaign ids for now: Insider's SMS campaign-list endpoint is not wired in until it is verified against a real key.
