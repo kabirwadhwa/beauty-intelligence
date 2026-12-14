@@ -57,4 +57,14 @@ dump('products.json', q(f"""select v.retek_id id, v.designation d, v.brand b, v.
    v.units, v.net from core.variant v left join core.variant_usage u using (retek_id) where v.is_merch and coalesce(v.units,0) > 0 order by v.net desc"""))
 dump('usage_rules.json', q(f"select * from core.usage_rule"))
 import os
+# Media (manual exports in ops.media_daily) and CRM campaign results (ops.campaign_result)
+def has(t): return c.execute("select count(*) from information_schema.tables where table_schema='ops' and table_name=?", [t]).fetchone()[0] > 0
+media = {'daily': [], 'campaigns': [], 'files': [], 'crm': []}
+if has('media_daily'):
+    media['daily'] = q("select platform p, day::varchar d, sum(spend) spend, sum(impressions) imp, sum(clicks) clk, sum(conversions) conv, sum(revenue) rev, sum(sessions) ses from ops.media_daily where day is not null group by all order by d")
+    media['campaigns'] = q("select platform p, campaign, min(day)::varchar d0, max(day)::varchar d1, sum(spend) spend, sum(impressions) imp, sum(clicks) clk, sum(conversions) conv, sum(revenue) rev, sum(sessions) ses from ops.media_daily group by all order by coalesce(sum(spend), 0) desc, coalesce(sum(sessions), 0) desc limit 200")
+    media['files'] = q("select file, platform p, count(*) rows, min(day)::varchar d0, max(day)::varchar d1, max(loaded_at)::varchar loaded from ops.media_daily group by all order by loaded desc")
+if has('campaign_result'):
+    media['crm'] = q("select source, channel ch, campaign_id id, name, period_from::varchar d0, period_to::varchar d1, sent, delivered, opens, clicks, conversions conv, revenue rev, unsubscribes unsub from ops.campaign_result where name <> 'Overall' order by coalesce(revenue, 0) desc limit 300")
+dump('media.json', media)
 for f in sorted(os.listdir(OUT)): print(f, os.path.getsize(OUT + f))

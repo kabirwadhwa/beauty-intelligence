@@ -34,7 +34,6 @@ const cap = {};
 Promise.resolve().then(async () => {
   try { [cap.db, cap.user] = await Promise.all([claude.use('db'), claude.use('user')]); } catch { }
   try { cap.sample = await claude.use('sample'); } catch { }
-  try { cap.mcp = await claude.use('mcp'); } catch { }
   try { cap.dl = await claude.use('downloads'); } catch { }
   dbReady();
 });
@@ -53,34 +52,71 @@ addEventListener('hashchange', route);
 
 /* ---------- overview ---------- */
 async function initOverview() {
-  const [ov, pu, cube] = await Promise.all([J('data/overview.json'), purchase(), cubeData()]);
+  const [ov, pu, cube, med] = await Promise.all([J('data/overview.json'), purchase(), cubeData(), media()]);
   $('#asof').textContent = ov.as_of;
   const M = Object.fromEntries(ov.model.map((r) => [r.k, r.v]));
-  const wk = weekTotals(pu);
+  const wk = weekTotals(pu), d = pct(wk.ty.net, wk.ly.net);
+  const S = wk.tyCh.Stores, S0 = wk.lyCh.Stores, E = wk.tyCh['E-shop'], E0 = wk.lyCh['E-shop'];
   const test = cube.filter((r) => r.r && r.g === 'test').reduce((s, r) => s + r.n, 0);
   const vip = cube.filter((r) => r.r && r.g === 'test' && r.s === 'VIP').reduce((s, r) => s + r.n, 0);
-  $('#ov-lede').textContent = `W49 net sales are ${eurS(wk.ty.net)}, ${pctS(pct(wk.ty.net, wk.ly.net))} on last year. ${nf.format(test)} customers who shopped last Christmas are not back yet, ${nf.format(vip)} of them VIPs.`;
+  $('#ov-title').textContent = `Sales ${d < 0 ? 'down' : 'up'} ${Math.abs(d).toFixed(1)}% on last year, ${pct(E.net, E0.net) < pct(S.net, S0.net) ? 'led by the e-shop' : 'led by the stores'}`;
+  $('#ov-lede').textContent = `Tickets are up ${pctS(pct(wk.ty.tickets, wk.ly.tickets)).replace('+', '')} but the basket is smaller. ${nf.format(test)} customers who shopped last Christmas are not back yet, ${nf.format(vip)} of them VIPs: they are this week's biggest lever.`;
+  const bty = wk.ty.net / wk.ty.tickets, bly = wk.ly.net / wk.ly.tickets;
   $('#ov-kpis').replaceChildren(
-    kpi('Net sales W49 2026', eurS(wk.ty.net), [chg(pct(wk.ty.net, wk.ly.net)), ' vs W49 2025']),
-    kpi('Customers to contact', nS(test), 'Christmas comeback, replenish, win back', 'act'),
-    kpi('Customers resolved', nS(M.customers), [nS(M.customers_crm), ' matched to CRM']),
-    kpi('Products with a rebuy clock', nS(M.variants_clock), ['of ', nS(M.variants), ' variants']));
+    kpi('Net sales W49', eurS(wk.ty.net), [chg(d), ' vs ', eurS(wk.ly.net)]),
+    kpi('Stores', eurS(S.net), [chg(pct(S.net, S0.net)), ` · ${S.stores} stores`]),
+    kpi('E-shop', eurS(E.net), [chg(pct(E.net, E0.net)), ' vs ', eurS(E0.net)]),
+    kpi('Average basket', '€' + bty.toFixed(0), [chg(pct(bty, bly)), ' vs €' + bly.toFixed(0)]),
+    kpi('Customers to contact', nS(test), 'not back since last Christmas', 'act'));
+  OV.rows = pu.daily; new ResizeObserver(() => drawOverview()).observe($('#ov-chart'));
+  const by = {}; for (const r of cube) if (r.r && r.g === 'test') { const o = by[r.a] || (by[r.a] = { n: 0, v: 0, vip: 0 }); o.n += r.n; o.v += r.v; if (r.s === 'VIP') o.vip += r.n; }
+  const WHY = { christmas_comeback: 'Bought last Christmas, not back yet', win_back: 'Lapsed, best odds first', replenish: 'Their product is running out now' };
+  const mx = Math.max(...Object.values(by).map((o) => o.n));
+  $('#ov-plan').replaceChildren(...Object.entries(by).sort((a, b) => b[1].n - a[1].n).map(([k, o]) => h('a', { class: 'prow', href: '#audiences' },
+    h('span', {}, h('b', {}, ACT[k] || k), h('small', {}, `${WHY[k] || ''} · ${nS(o.vip)} VIPs`)),
+    h('span', { class: 'ptrack' }, h('span', { class: 'pbar', style: `width:${o.n / mx * 100}%` })), h('span', { class: 'pv' }, nS(o.n)))));
+  const mediaOn = med.daily.length || med.crm.length;
   const L = [
-    ['product', 'Product', 'live', 'Live', `${nS(M.variants)} variants resolved from tills. Beauty PIM feed to connect.`],
-    ['audiences', 'Customers & audiences', 'live', 'Live', `${nS(M.customers_crm)} CRM customers from the Insider file. Insider API pending.`],
-    ['purchase', 'Purchase intelligence', 'live', 'Live', `${nS(M.transactions)} tickets from back-office and daily extracts.`],
-    ['media', 'Media & analytics', 'part', 'Partial', 'Meta Ads and Google Ads via Windsor.ai. GA4 and Meta organic not connected.'],
-    ['intel', 'External intelligence', 'build', 'Build up', 'Knowledge base of competitor prices, promotions and emails, filled by you.'],
-    ['ask', 'Ask the platform', 'live', 'Live', 'Questions answered by Claude from all of the above.']];
+    ['purchase', 'Sales', 'live', 'Live', `${nS(M.transactions)} tickets from back-office and daily extracts.`],
+    ['audiences', 'Audiences', 'live', 'Live', `${nS(M.customers_crm)} CRM customers. Insider by file upload until the API is authorised.`],
+    ['product', 'Product', 'live', 'Live', `${nS(M.variants)} variants from tills. Beauty PIM feed to connect.`],
+    ['media', 'Media & CRM results', mediaOn ? 'live' : 'part', mediaOn ? 'Live' : 'Waiting for files', mediaOn ? 'Meta, Google Ads, GA4 and Insider from your exports.' : 'Meta, Google Ads, GA4 and Insider exports. Nothing dropped yet.'],
+    ['intel', 'Market watch', 'part', 'Build up', 'Competitor prices, promotions and emails, filled by you.'],
+    ['ask', 'Ask', 'live', 'Live', 'Questions answered by Claude from all of the above.']];
   $('#ov-layers').replaceChildren(...L.map(([id, t, c, s, p]) => h('a', { class: 'layer', href: '#' + id }, h('div', { class: 'row' }, h('b', {}, t), h('span', { class: 'pill ' + c }, s)), h('p', {}, p))));
-  $('#ov-gap').textContent = 'Data gap: till data for January to November 2026 is not loaded yet. Until it is, a customer who bought in that period can look like they never came back, and rebuy dates are rough. Upload the 2026 weekly back-office extracts to close it.';
+  $('#ov-gap').textContent = 'Data gap: January to November 2026 tills are not loaded. Until they are, a customer who bought in that period can look like they never came back, and rebuy dates are rough. Upload the 2026 weekly back-office extracts to close it.';
   $('#ov-cov tbody').replaceChildren(...ov.coverage.map((r) => h('tr', {}, td(r.kind), td(r.file), td(r.d0), td(r.d1), td(n0(r.tickets), 'n'), td(n0(r.lines), 'n'))));
+}
+const OV = {};
+const svgEl = (t, a) => { const e = document.createElementNS('http://www.w3.org/2000/svg', t); for (const k in a) e.setAttribute(k, a[k]); return e; };
+const addD = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+function drawOverview() {
+  const box = $('#ov-chart'), W = box.clientWidth, H = box.clientHeight; if (!W || !OV.rows) return;
+  const all = Object.fromEntries(OV.rows.map((r) => [r.d, r])), ty = OV.rows.filter((r) => r.d >= '2026-01-01');
+  const rows = ty.map((r) => ({ d: r.d, net: r.net, ly: (all[addD(r.d, -364)] || {}).net }));
+  const m = { l: 52, r: 12, t: 22, b: 30 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const max = Math.max(...rows.map((r) => Math.max(r.net, r.ly || 0))) * 1.1, bw = iw / rows.length, Y = (v) => m.t + ih - v / max * ih;
+  const svg = svgEl('svg', { role: 'img', 'aria-label': 'Daily net sales 2026 against the same weekday in 2025', viewBox: `0 0 ${W} ${H}` });
+  for (const f of [0, .5, 1]) { const y = Y(max * f); svg.append(svgEl('line', { x1: m.l, x2: W - m.r, y1: y, y2: y, stroke: 'var(--line)' })); const t = svgEl('text', { x: m.l - 8, y: y + 4, 'text-anchor': 'end' }); t.textContent = eurS(max * f); svg.append(t); }
+  const wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  rows.forEach((r, i) => {
+    const x = m.l + i * bw, rc = svgEl('rect', { x: x + bw * .16, y: Y(r.net), width: Math.max(1, bw * .68), height: m.t + ih - Y(r.net), rx: 3, fill: 'var(--pl)' });
+    rc.addEventListener('pointermove', (e) => showTip(e, `${r.d}: ${eur(r.net)}${r.ly ? ' · LY ' + eur(r.ly) + ' (' + pctS(pct(r.net, r.ly)) + ')' : ''}`)); rc.addEventListener('pointerleave', hideTip);
+    svg.append(rc);
+    const t = svgEl('text', { x: x + bw / 2, y: H - 8, 'text-anchor': 'middle' }); t.textContent = (bw > 70 ? wd[new Date(r.d + 'T12:00:00Z').getUTCDay()] + ' ' : '') + +r.d.slice(8); svg.append(t);
+    if (bw > 56 && m.t + ih - Y(r.net) > 30) { const v = svgEl('text', { x: x + bw / 2, y: Y(r.net) + 18, 'text-anchor': 'middle', class: 'lab' }); v.textContent = eurS(r.net); svg.append(v); }
+  });
+  const pts = rows.map((r, i) => r.ly ? `${m.l + i * bw + bw / 2},${Y(r.ly)}` : null).filter(Boolean);
+  if (pts.length > 1) svg.append(svgEl('polyline', { points: pts.join(' '), fill: 'none', stroke: 'var(--mut)', 'stroke-width': 2, 'stroke-dasharray': '5 4' }));
+  rows.forEach((r, i) => { if (r.ly) svg.append(svgEl('circle', { cx: m.l + i * bw + bw / 2, cy: Y(r.ly), r: 3, fill: 'var(--bg)', stroke: 'var(--mut)', 'stroke-width': 2 })); });
+  box.replaceChildren(svg);
 }
 let _pu, _cube, _st, _prod;
 const purchase = () => _pu || (_pu = J('data/purchase.json'));
 const cubeData = () => _cube || (_cube = J('data/audience_cube.json'));
 const storeCube = () => _st || (_st = J('data/audience_stores.json'));
 const products = () => _prod || (_prod = J('data/products.json'));
+let _med; const media = () => _med || (_med = J('data/media.json').catch(() => ({ daily: [], campaigns: [], files: [], crm: [] })));
 function weekTotals(pu) {
   const t = { ly: { net: 0, tickets: 0, disc: 0, gross: 0 }, ty: { net: 0, tickets: 0, disc: 0, gross: 0 }, lyCh: {}, tyCh: {} };
   for (const r of pu.week_cmp) { const k = r.wk.endsWith('2025') ? 'ly' : 'ty'; for (const f of ['net', 'tickets', 'disc', 'gross']) t[k][f] += r[f]; t[k + 'Ch'][r.ch] = r; }
@@ -217,6 +253,7 @@ async function initPurchase() {
   const pu = await purchase(); const w = weekTotals(pu);
   const bly = w.ly.net / w.ly.tickets, bty = w.ty.net / w.ty.tickets, dly = -w.ly.disc / w.ly.gross * 100, dty = -w.ty.disc / w.ty.gross * 100;
   const s25 = w.lyCh.Stores, s26 = w.tyCh.Stores, e25 = w.lyCh['E-shop'], e26 = w.tyCh['E-shop'];
+  $('#pu-title').textContent = `Stores ${pctS(pct(s26.net, s25.net))}, e-shop ${pctS(pct(e26.net, e25.net))}`;
   $('#pu-kpis').replaceChildren(
     kpi('Net sales', eurS(w.ty.net), [chg(pct(w.ty.net, w.ly.net)), ' vs ', eurS(w.ly.net)]),
     kpi('Stores', eurS(s26.net), [chg(pct(s26.net, s25.net)), ` · ${s26.stores} vs ${s25.stores} stores`]),
@@ -249,7 +286,7 @@ function drawDaily() {
   const step = Math.ceil(rows.length / Math.max(2, Math.floor(iw / 60)));
   rows.forEach((r, i) => {
     const bh = r.net / max * ih, x = m.l + i * bw;
-    const rect = S('rect', { x: x + bw * .12, y: m.t + ih - bh, width: Math.max(1, bw * .76), height: bh, rx: 2, fill: 'var(--plumL)' });
+    const rect = S('rect', { x: x + bw * .12, y: m.t + ih - bh, width: Math.max(1, bw * .76), height: bh, rx: 2, fill: 'var(--pl)' });
     rect.addEventListener('pointermove', (e) => showTip(e, `${r.d}: ${eur(r.net)} · ${n0(r.tickets)} tickets`)); rect.addEventListener('pointerleave', hideTip);
     svg.append(rect);
     if (i % step === 0) { const t = S('text', { x: x + bw / 2, y: H - 8, 'text-anchor': 'middle' }); t.textContent = r.d.slice(8) + '/' + r.d.slice(5, 7); svg.append(t); }
@@ -258,58 +295,59 @@ function drawDaily() {
 }
 
 /* ---------- media ---------- */
+const PLAT = { meta: 'Meta Ads', google_ads: 'Google Ads', ga4: 'GA4' };
 const CONN = [
-  ['Meta Ads', 'Windsor.ai connector', 'part', 'Connected', 'Spend, reach, clicks and conversions by campaign; audiences and offline conversions later'],
-  ['Google Ads', 'Windsor.ai connector', 'part', 'Connected', 'Search and Performance Max spend and results; Customer Match later'],
-  ['Google Analytics 4', 'Windsor.ai connector', 'off', 'Not connected', 'Web sessions, funnels and revenue by channel'],
-  ['Meta Business (Facebook and Instagram organic)', 'Windsor.ai connector', 'off', 'Not connected', 'Post reach, engagement and products tagged'],
-  ['Insider', 'Insider user data APIs', 'off', 'API access pending', 'Push audiences back, read campaign results'],
-  ['Mailchimp', 'Mailchimp connector', 'part', 'Connected', 'For retailers on Mailchimp'],
-  ['Klaviyo', 'Windsor.ai connector', 'off', 'Not connected', 'For retailers on Klaviyo']];
-function initMedia() {
-  $('#me-conn tbody').replaceChildren(...CONN.map(([s, r, c, st, w]) => h('tr', {}, td(s), td(r), h('td', {}, h('span', { class: 'pill ' + c }, st)), td(w))));
-  $('#me-load').addEventListener('click', loadAccounts); $('#me-pull').addEventListener('click', pullAds);
-  $('#me-src').addEventListener('change', () => { $('#me-acc').hidden = $('#me-pull').hidden = true; });
-}
-const payload = (r) => r && (r.payload !== undefined ? r.payload : r);
-async function callW(tool, input) { if (!cap.mcp) throw new Error('Connectors are not available in this view.'); return payload(await cap.mcp.callTool('Windsor.ai', tool, input)); }
-async function loadAccounts() {
-  const msg = $('#me-msg'), src = $('#me-src').value; msg.textContent = 'Loading accounts…';
-  try {
-    const p = await callW('get_connectors', { include_actions: false, include_options: false });
-    const list = (p && (p.result || p.connectors)) || (Array.isArray(p) ? p : []);
-    const c = list.find((x) => x.id === src);
-    if (!c || !c.accounts || !c.accounts.length) { msg.textContent = 'No account connected for this platform in Windsor.ai. Connect the retailer\'s ad account there.'; return; }
-    const sel = $('#me-acc'); sel.replaceChildren(...c.accounts.map((a) => new Option(a.name ? `${a.name} (${a.id})` : a.id, a.id))); sel.hidden = false; $('#me-pull').hidden = false;
-    msg.textContent = `${c.accounts.length} account(s) found. Check they belong to this retailer before reading results.`;
-  } catch (e) { msg.textContent = 'Could not reach Windsor.ai: ' + (e.message || e.code || e); }
-}
-async function pullAds() {
-  const msg = $('#me-msg'), src = $('#me-src').value, acc = $('#me-acc').value; $('#me-pull').disabled = true;
-  const input = { connector: src, accounts: [acc], fields: ['date', 'campaign', 'spend', 'impressions', 'clicks'], date_preset: 'last_30d', reasoning: 'ad performance panel of the beauty intelligence app' };
-  try {
-    let p, tries = 0;
-    do { msg.textContent = tries ? `Windsor.ai is preparing the report (check ${tries + 1})…` : 'Loading performance…'; p = await callW('get_data', input); tries++; } while (p && p.status === 'pending' && tries < 6);
-    const rows = (p && (p.data || (p.result && p.result.data))) || (Array.isArray(p) ? p : []);
-    if (!rows.length) { msg.textContent = p && p.status === 'pending' ? 'The report is still being prepared. Try again in a minute.' : 'No rows for the last 30 days.'; return; }
-    const num = (v) => +v || 0, by = {}, day = {};
-    for (const r of rows) { const k = r.campaign || '(no campaign)'; const o = by[k] || (by[k] = { s: 0, i: 0, c: 0 }); o.s += num(r.spend); o.i += num(r.impressions); o.c += num(r.clicks); day[r.date] = (day[r.date] || 0) + num(r.spend); }
-    const T = Object.values(by).reduce((a, o) => ({ s: a.s + o.s, i: a.i + o.i, c: a.c + o.c }), { s: 0, i: 0, c: 0 });
-    $('#me-kpis').replaceChildren(kpi('Spend', eur(T.s)), kpi('Impressions', nS(T.i)), kpi('Clicks', nS(T.c)), kpi('CPC', T.c ? '€' + (T.s / T.c).toFixed(2) : '—'));
-    $('#me-tbl').hidden = false;
-    $('#me-tbl tbody').replaceChildren(...Object.entries(by).sort((a, b) => b[1].s - a[1].s).slice(0, 25).map(([k, o]) => h('tr', {}, td(k), td(eur(o.s), 'n'), td(n0(o.i), 'n'), td(n0(o.c), 'n'), td(o.i ? (o.c / o.i * 100).toFixed(2) + '%' : '—', 'n'), td(o.c ? '€' + (o.s / o.c).toFixed(2) : '—', 'n'))));
-    const fig = $('#me-fig'); fig.hidden = false; PU.media = Object.entries(day).sort().map(([d, net]) => ({ d, net, tickets: 0 }));
-    drawSpend();
-    msg.textContent = `Last 30 days, ${rows.length} rows from Windsor.ai.`;
-  } catch (e) { msg.textContent = 'Could not load performance: ' + (e.message || e.code || e); } finally { $('#me-pull').disabled = false; }
+  ['Meta Ads', 'Ads Manager export, daily by campaign', 'meta', 'Meta Marketing API, system user token'],
+  ['Google Ads', 'Campaign report, segmented by day', 'google_ads', 'Google Ads API, developer token'],
+  ['Google Analytics 4', 'Traffic acquisition export with Date', 'ga4', 'GA4 Data API or free BigQuery export'],
+  ['Insider campaigns and journeys', 'Email and Architect analytics exports', 'crm', 'Insider Analytics keys (connector built)'],
+  ['Insider audiences', 'Segment CSV upload, holdout left out', 'out', 'Insider UCD key (connector built)']];
+const STEPS = [
+  ['Meta Ads', 'Ads Manager, Campaigns tab, Breakdown by time: Day, then Export table data.', 'Campaign name, Amount spent, Impressions, Link clicks, Purchases, Purchases conversion value'],
+  ['Google Ads', 'Campaigns, Segment by time: Day, then Download.', 'Campaign, Cost, Impr., Clicks, Conversions, Conv. value, Currency code'],
+  ['GA4', 'Reports, Acquisition, Traffic acquisition, add Date as a secondary dimension, then Download CSV.', 'Session source / medium, Sessions, Key events, Total revenue'],
+  ['Insider', 'Email Analytics, Export, Campaign Analytics. Plus each journey\'s analytics export.', 'Sent, Delivered, Unique opens, Unique clicks, Conversions, Revenue']];
+async function initMedia() {
+  const M = await media();
+  const has = { meta: 0, google_ads: 0, ga4: 0 }; for (const r of M.daily) has[r.p] = 1;
+  $('#me-conn tbody').replaceChildren(...CONN.map(([s, r, k, api]) => { const on = k === 'out' || (k === 'crm' ? M.crm.length : has[k]); return h('tr', {}, td(s), td(r), h('td', {}, h('span', { class: 'pill ' + (on ? 'live' : 'off') }, k === 'out' ? 'Files ready' : on ? 'Loaded' : 'No file yet')), td(api)); }));
+  const ads = M.daily.filter((r) => r.p !== 'ga4'), T = ads.reduce((a, r) => ({ s: a.s + (r.spend || 0), c: a.c + (r.clk || 0), v: a.v + (r.rev || 0), n: a.n + (r.conv || 0) }), { s: 0, c: 0, v: 0, n: 0 });
+  const ses = M.daily.filter((r) => r.p === 'ga4').reduce((a, r) => a + (r.ses || 0), 0), crmRev = M.crm.reduce((a, r) => a + (r.rev || 0), 0);
+  if (!M.daily.length && !M.crm.length) {
+    $('#me-title').textContent = 'No media files yet';
+    $('#me-empty').hidden = false;
+    $('#me-steps').replaceChildren(...STEPS.map(([t, w, c]) => h('li', {}, h('b', {}, t), h('p', {}, w), h('small', {}, 'Columns: ' + c))));
+    return;
+  }
+  const days = M.daily.map((r) => r.d).sort();
+  if (days.length) $('#me-title').textContent = `Media ${days[0].slice(8)}/${days[0].slice(5, 7)} to ${days.at(-1).slice(8)}/${days.at(-1).slice(5, 7)}: ${eurS(T.s)} spent${T.s && T.v ? ', ROAS ' + (T.v / T.s).toFixed(1) : ''}`;
+  $('#me-kpis').replaceChildren(kpi('Ad spend', eurS(T.s), T.c ? 'CPC €' + (T.s / T.c).toFixed(2) : null), kpi('Ad revenue', eurS(T.v), T.s ? 'ROAS ' + (T.v / T.s).toFixed(2) : null, 'act'),
+    kpi('Conversions', nS(T.n)), kpi('Web sessions', ses ? nS(ses) : '—', 'GA4'), kpi('CRM revenue', M.crm.length ? eurS(crmRev) : '—', `${M.crm.length} Insider campaigns`));
+  if (ads.length) {
+    $('#me-chartbox').hidden = false; const by = {}; for (const r of ads) by[r.d] = (by[r.d] || 0) + (r.spend || 0);
+    PU.media = Object.entries(by).sort().map(([d, net]) => ({ d, net }));
+    $('#me-key').textContent = [...new Set(ads.map((r) => PLAT[r.p] || r.p))].join(' + ');
+    new ResizeObserver(() => drawSpend()).observe($('#me-fig'));
+  }
+  if (M.campaigns.length) {
+    $('#me-tables').hidden = false;
+    const ps = [...new Set(M.campaigns.map((r) => r.p))]; $('#me-p').append(...ps.map((p) => new Option(PLAT[p] || p, p)));
+    const draw = () => { const p = $('#me-p').value; $('#me-tbl tbody').replaceChildren(...M.campaigns.filter((r) => !p || r.p === p).map((r) => h('tr', {}, td(r.campaign), td(PLAT[r.p] || r.p), td(r.p === 'ga4' ? '—' : eur(r.spend), 'n'), td(n0(r.clk), 'n'), td(r.spend && r.clk ? '€' + (r.spend / r.clk).toFixed(2) : '—', 'n'), td(n0(r.conv), 'n'), td(eur(r.rev), 'n'), td(r.spend && r.rev ? (r.rev / r.spend).toFixed(1) : r.ses ? nS(r.ses) + ' sessions' : '—', 'n')))); };
+    $('#me-p').addEventListener('change', draw); draw();
+  }
+  if (M.crm.length) {
+    $('#me-crmbox').hidden = false;
+    const rate = (a, b) => a != null && b ? (a / b * 100).toFixed(1) + '%' : '—';
+    $('#me-crm tbody').replaceChildren(...M.crm.map((r) => h('tr', {}, td(r.name || r.id), td(r.ch), td(`${r.d0} – ${r.d1}`), td(n0(r.sent), 'n'), td(rate(r.opens, r.delivered || r.sent), 'n'), td(rate(r.clicks, r.delivered || r.sent), 'n'), td(n0(r.conv), 'n'), td(eur(r.rev), 'n'))));
+  }
 }
 function drawSpend() {
   const box = $('#me-fig'), rows = PU.media || [], W = box.clientWidth, H = box.clientHeight; if (!W || !rows.length) return;
-  const max = Math.max(...rows.map((r) => r.net), 1) * 1.1, m = { l: 46, r: 8, t: 10, b: 24 }, iw = W - m.l - m.r, ih = H - m.t - m.b, bw = iw / rows.length;
-  const ns = 'http://www.w3.org/2000/svg', S = (t, a) => { const e = document.createElementNS(ns, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
-  const svg = S('svg', { role: 'img', 'aria-label': 'Daily ad spend', viewBox: `0 0 ${W} ${H}` });
-  for (const f of [0, .5, 1]) { const y = m.t + ih - ih * f; svg.append(S('line', { x1: m.l, x2: W - m.r, y1: y, y2: y, stroke: 'var(--line)' })); const t = S('text', { x: m.l - 6, y: y + 4, 'text-anchor': 'end' }); t.textContent = eurS(max * f); svg.append(t); }
-  rows.forEach((r, i) => { const bh = r.net / max * ih; const rc = S('rect', { x: m.l + i * bw + bw * .12, y: m.t + ih - bh, width: Math.max(1, bw * .76), height: bh, rx: 2, fill: 'var(--gold)' }); rc.addEventListener('pointermove', (e) => showTip(e, `${r.d}: ${eur(r.net)}`)); rc.addEventListener('pointerleave', hideTip); svg.append(rc); });
+  const max = Math.max(...rows.map((r) => r.net), 1) * 1.1, m = { l: 52, r: 8, t: 10, b: 26 }, iw = W - m.l - m.r, ih = H - m.t - m.b, bw = iw / rows.length;
+  const svg = svgEl('svg', { role: 'img', 'aria-label': 'Daily ad spend', viewBox: `0 0 ${W} ${H}` });
+  for (const f of [0, .5, 1]) { const y = m.t + ih - ih * f; svg.append(svgEl('line', { x1: m.l, x2: W - m.r, y1: y, y2: y, stroke: 'var(--line)' })); const t = svgEl('text', { x: m.l - 8, y: y + 4, 'text-anchor': 'end' }); t.textContent = eurS(max * f); svg.append(t); }
+  const step = Math.ceil(rows.length / Math.max(2, Math.floor(iw / 60)));
+  rows.forEach((r, i) => { const bh = r.net / max * ih, x = m.l + i * bw; const rc = svgEl('rect', { x: x + bw * .14, y: m.t + ih - bh, width: Math.max(1, bw * .72), height: bh, rx: 2, fill: 'var(--pl)' }); rc.addEventListener('pointermove', (e) => showTip(e, `${r.d}: ${eur(r.net)}`)); rc.addEventListener('pointerleave', hideTip); svg.append(rc); if (i % step === 0) { const t = svgEl('text', { x: x + bw / 2, y: H - 8, 'text-anchor': 'middle' }); t.textContent = r.d.slice(8) + '/' + r.d.slice(5, 7); svg.append(t); } });
   box.replaceChildren(svg);
 }
 
@@ -354,7 +392,7 @@ async function drawKB() {
   const types = {}; for (const r of KB.rows) types[r.type] = (types[r.type] || 0) + 1;
   $('#in-kpis').replaceChildren(kpi('Observations', n0(KB.rows.length)), kpi('Retailers tracked', n0(new Set(KB.rows.map((r) => r.retailer)).size)), kpi('Promotions', n0(types.promo || 0)), kpi('Subject lines', n0(types.subject || 0)));
   const pu = await purchase(); const w = weekTotals(pu);
-  bars($('#in-depth'), Object.entries(ret).map(([k, o]) => ({ k, d: o.s / o.n })).sort((a, b) => b.d - a.d), 'k', 'd', (v) => v.toFixed(1) + '%', { k: 'Marionnaud W49 (discount on gross)', d: -w.ty.disc / w.ty.gross * 100 });
+  bars($('#in-depth'), Object.entries(ret).map(([k, o]) => ({ k, d: o.s / o.n })).sort((a, b) => b.d - a.d), 'k', 'd', (v) => v.toFixed(1) + '%', { k: 'Marionnaud W49', d: -w.ty.disc / w.ty.gross * 100 });
 }
 
 /* ---------- ask ---------- */
@@ -379,6 +417,7 @@ async function ask() {
     { name: 'search_products', description: 'Search the product catalogue. Optional query (text in name or brand), axe (ALCOOL, SOIN, MAQUILLAGE, CAPILLAIRE...), max_days (replenishment clock at most). Returns up to 40 products: d name, b brand, x axe, f family, sz size, ud usage days, units, net EUR.', inputSchema: { type: 'object', properties: { query: { type: 'string' }, axe: { type: 'string' }, max_days: { type: 'number' } } },
       execute: async (i) => { const all = await products(); const q = (i.query || '').toUpperCase(); return all.filter((r) => (!q || (r.d || '').includes(q) || (r.b || '').includes(q)) && (!i.axe || r.x === i.axe) && (i.max_days == null || (r.ud != null && r.ud <= i.max_days))).slice(0, 40); } },
     { name: 'knowledge_base', description: 'Competitor observations saved by the user: prices, promotions, emails, subject lines, discount %.', execute: () => KB.rows.slice(0, 300).map(({ id, ...r }) => r) },
+    { name: 'media_results', description: 'Imported media and CRM results: daily ad spend/clicks/conversions/revenue and GA4 sessions by platform, top campaigns, and Insider campaign results. Empty until exports are dropped in.', execute: () => media() },
     { name: 'data_coverage', description: 'Which till data is loaded and the warehouse counts.', execute: () => ov }];
   const prompt = `You are the analyst inside a beauty retail intelligence app for Marionnaud (French perfumery chain). Answer the question using the tools; never invent numbers. Amounts are EUR incl. VAT, net of discounts. Till data covers only 6 Oct-14 Dec 2025 and 30 Nov-7 Dec 2026, so say so when it limits the answer. Be concise: a direct answer first, then up to 5 short bullet points with figures, then one suggested action. Plain text, no tables.\n\nQuestion: ${q}`;
   try {

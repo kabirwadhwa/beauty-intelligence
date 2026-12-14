@@ -4,50 +4,112 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Beauty Intelligence</title>
-<meta name="claude:search" content="Beauty Intelligence is a multi-retailer beauty analytics and activation app. It has modules for product data, customer audiences, purchase intelligence from till data, media and analytics connectors, an external market knowledge base, and an assistant that answers questions over the data. It looks like a plum-and-blush SaaS console with a sidebar, status chips, tables, charts and forms. Also called a retail intelligence platform, CDP console or CRM decision engine.">
+<meta name="claude:search" content="Beauty Intelligence is a multi-retailer beauty analytics and activation app. It covers product data, customer audiences, purchase intelligence from till data, media results from ad and analytics exports, an external market knowledge base, and an assistant that answers questions over the data. It looks like an editorial trading console: a deep plum rail, white pages with large figures, a this-year versus last-year sales chart and hairline tables. Also called a retail intelligence platform, CDP console or CRM decision engine.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Fraunces:opsz,wght@9..144,500&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;700;800&family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
 <div class="app">
-  <aside class="side" id="side">
-    <div class="brand"><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="7" fill="#73234a"/><circle cx="9" cy="9.5" r="2.5" fill="#f8e9ea"/><circle cx="15" cy="9.5" r="2.5" fill="#f8e9ea" opacity=".55"/><rect x="6.5" y="15" width="11" height="2.2" rx="1.1" fill="#f8e9ea" opacity=".8"/></svg><span>Beauty Intelligence</span></div>
-    <label class="tenant">Retailer
-      <select id="tenant" aria-label="Retailer"><option value="mrn">Marionnaud · tenant 1</option><option value="" disabled>+ Add a retailer (soon)</option></select>
+  <aside class="rail" id="side">
+    <div class="brand"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="#fff"/><path d="M9 20V8h5.2c2.6 0 4 1.2 4 3.1 0 1.3-.7 2.2-1.8 2.6 1.4.4 2.3 1.4 2.3 2.9 0 2.2-1.6 3.4-4.3 3.4H9Z" fill="#5b1838"/><circle cx="21.5" cy="7" r="2.5" fill="#ff5a36"/></svg><span>Beauty<br>Intelligence</span></div>
+    <label class="tenant"><span>Retailer</span>
+      <select id="tenant"><option value="mrn">Marionnaud</option><option value="" disabled>Add a retailer (soon)</option></select>
     </label>
     <nav class="nav" id="nav" aria-label="Modules">
       <a href="#overview" data-v="overview">Overview</a>
-      <a href="#product" data-v="product">Product <i class="st live">Live</i></a>
-      <a href="#audiences" data-v="audiences">Customers &amp; audiences <i class="st live">Live</i></a>
-      <a href="#purchase" data-v="purchase">Purchase intelligence <i class="st live">Live</i></a>
-      <a href="#media" data-v="media">Media &amp; analytics <i class="st part">Partial</i></a>
-      <a href="#intel" data-v="intel">External intelligence <i class="st build">Build up</i></a>
-      <a href="#ask" data-v="ask">Ask the platform</a>
+      <a href="#purchase" data-v="purchase">Sales</a>
+      <a href="#audiences" data-v="audiences">Audiences</a>
+      <a href="#product" data-v="product">Product</a>
+      <a href="#media" data-v="media">Media &amp; CRM results</a>
+      <a href="#intel" data-v="intel">Market watch</a>
+      <a href="#ask" data-v="ask">Ask</a>
     </nav>
-    <p class="sidefoot">Data as of <b id="asof">…</b>. Card numbers are pseudonymised. Only aggregates and product data are in this app.</p>
+    <p class="foot">Data to <b id="asof">…</b><br>Card numbers pseudonymised. Aggregates only.</p>
   </aside>
 
   <main class="main">
     <!-- OVERVIEW -->
     <section class="view" id="v-overview">
-      <header class="vh"><h1>Marionnaud, this week</h1><p class="sub" id="ov-lede">Loading…</p></header>
-      <div class="kpis" id="ov-kpis"></div>
-      <h2>Layers</h2>
+      <header class="head"><p class="kick" id="ov-week">W49 · 30 Nov – 6 Dec 2026</p><h1 id="ov-title">Loading this week…</h1><p class="lede" id="ov-lede"></p></header>
+      <div class="figs" id="ov-kpis"></div>
+      <figure class="chart">
+        <figcaption><b>Net sales by day</b><span class="key"><i class="k-ty"></i>2026 <i class="k-ly"></i>same weekday 2025</span></figcaption>
+        <div class="fig tall" id="ov-chart"></div>
+      </figure>
+      <h2>Who to contact this week</h2>
+      <div class="plan" id="ov-plan"></div>
+      <div class="note" id="ov-gap"></div>
+      <h2>Platform status</h2>
       <div class="layers" id="ov-layers"></div>
-      <div class="note warn" id="ov-gap"></div>
       <h2>Data loaded</h2>
-      <div class="scroll"><table class="tbl" id="ov-cov"><thead><tr><th>Source</th><th>File</th><th>From</th><th>To</th><th class="n">Tickets</th><th class="n">Lines</th></tr></thead><tbody></tbody></table></div>
+      <div class="scroll"><table class="tbl stack" id="ov-cov"><thead><tr><th>Source</th><th>File</th><th>From</th><th>To</th><th class="n">Tickets</th><th class="n">Lines</th></tr></thead><tbody></tbody></table></div>
+    </section>
+
+    <!-- PURCHASE -->
+    <section class="view" id="v-purchase" hidden>
+      <header class="head"><p class="kick">Purchase intelligence</p><h1 id="pu-title">Sales</h1><p class="lede">Till data from back-office and daily extracts. W49: 30 Nov–6 Dec 2026 against 1–7 Dec 2025, net TTC after discounts and returns.</p></header>
+      <div class="figs" id="pu-kpis"></div>
+      <figure class="chart">
+        <figcaption><b>Net sales by day</b><span class="seg" id="pu-win"><button type="button" data-w="2026" aria-pressed="true">Dec 2026</button><button type="button" data-w="2025" aria-pressed="false">Oct–Dec 2025</button></span></figcaption>
+        <div class="fig" id="pu-daily"></div>
+      </figure>
+      <div class="two">
+        <section><h2>Categories</h2><div class="scroll"><table class="tbl" id="pu-axe"><thead><tr><th>Axe</th><th class="n">2025</th><th class="n">2026</th><th class="n">Change</th></tr></thead><tbody></tbody></table></div></section>
+        <section><h2>Biggest promotions</h2><div class="scroll"><table class="tbl" id="pu-pr"><thead><tr><th>Promotion</th><th class="n">Tickets</th><th class="n">Discount</th></tr></thead><tbody></tbody></table></div></section>
+      </div>
+      <h2>Brands, W49 vs last year</h2>
+      <div class="scroll"><table class="tbl stack" id="pu-br"><thead><tr><th>Brand</th><th class="n">2025</th><th class="n">2026</th><th class="n">Change</th><th class="n">Discount</th></tr></thead><tbody></tbody></table></div>
+      <div class="two">
+        <section><h2>Best sellers this week</h2><div class="scroll"><table class="tbl stack" id="pu-prod"><thead><tr><th>Product</th><th>Brand</th><th class="n">Units</th><th class="n">Net</th></tr></thead><tbody></tbody></table></div></section>
+        <section><h2>Stores</h2><input type="search" id="pu-sq" placeholder="Find a store code" aria-label="Find store"><div class="scroll box"><table class="tbl" id="pu-st"><thead><tr><th>Store</th><th class="n">2025</th><th class="n">2026</th><th class="n">Change</th><th class="n">Tickets</th></tr></thead><tbody></tbody></table></div></section>
+      </div>
+    </section>
+
+    <!-- AUDIENCES -->
+    <section class="view" id="v-audiences" hidden>
+      <header class="head"><p class="kick">Customers &amp; audiences</p><h1>Build an audience</h1><p class="lede">Pick from the engine's recommendations, see who is in it, and send it to Insider and the stores. A 10% holdout is always kept back to measure the lift.</p></header>
+      <div class="builder">
+        <div class="panel bform">
+          <fieldset><legend>Action</legend><div class="chips" id="au-a"></div></fieldset>
+          <fieldset><legend>CRM segment</legend><div class="chips" id="au-s"></div></fieldset>
+          <fieldset><legend>Channel</legend><div class="chips" id="au-c"></div></fieldset>
+          <label>Brand <select id="au-b"><option value="">All brands</option></select></label>
+          <label>Category <select id="au-x"><option value="">All categories</option></select></label>
+          <label class="chk"><input type="checkbox" id="au-reach" checked> Only customers reachable in Insider</label>
+          <button type="button" class="ghost" id="au-reset">Reset filters</button>
+        </div>
+        <div class="bres">
+          <div class="figs" id="au-kpis"></div>
+          <div class="two">
+            <section><h3>By segment</h3><div class="bars" id="au-seg"></div></section>
+            <section><h3>Top brands</h3><div class="bars" id="au-br"></div></section>
+          </div>
+          <section><h3>Stores with the most customers to call</h3><div class="scroll"><table class="tbl" id="au-st"><thead><tr><th>Store</th><th class="n">To contact</th><th class="n">Priority</th></tr></thead><tbody></tbody></table></div></section>
+          <div class="panel save">
+            <h3>Send this audience</h3>
+            <label>Name <input id="au-name" maxlength="80" placeholder="VIP Dior Christmas comeback"></label>
+            <div class="row"><button type="button" class="btn" id="au-save">Request export to Insider and stores</button><button type="button" class="ghost" id="au-dl">Download summary</button></div>
+            <p class="muted sm" id="au-msg">The engine builds the Insider upload file, a holdout list and per-store staff lists. Requests appear below.</p>
+          </div>
+        </div>
+      </div>
+      <h2>Requested audiences</h2>
+      <div class="scroll"><table class="tbl stack" id="au-saved"><thead><tr><th>Name</th><th>Filters</th><th class="n">To contact</th><th>Status</th><th>Requested</th><th></th></tr></thead><tbody></tbody></table></div>
+      <h2>How likely each segment is to come back on its own</h2>
+      <p class="muted">Share of last-Christmas shoppers already back in the loaded December 2026 data. The engine uses it as each segment's baseline.</p>
+      <div class="bars wide" id="au-base"></div>
     </section>
 
     <!-- PRODUCT -->
     <section class="view" id="v-product" hidden>
-      <header class="vh"><h1>Product</h1><p class="sub">The catalogue the other modules join to. Your Beauty PIM is the system of record; until its feed is connected, products are resolved from till designations.</p></header>
-      <div class="card pim"><div><b>Beauty PIM</b><p class="muted">Supplier feeds in, clean catalogue out. Enrichment, reviews, summaries and SEO live there.</p></div><a class="btn" href="https://claude.ai/artifact/KJa4w6UJo4ee1v3eb8kvjY" target="_blank" rel="noopener">Open Beauty PIM</a></div>
-      <div class="kpis" id="pr-kpis"></div>
+      <header class="head"><p class="kick">Product</p><h1>The catalogue every module joins to</h1><p class="lede">Your Beauty PIM is the system of record. Until its feed is connected, products are resolved from till designations.</p></header>
+      <div class="pim"><div><b>Beauty PIM</b><p>Supplier feeds in, clean catalogue out: enrichment, reviews, summaries and SEO.</p></div><a class="btn light" href="https://claude.ai/artifact/KJa4w6UJo4ee1v3eb8kvjY" target="_blank" rel="noopener">Open Beauty PIM</a></div>
+      <div class="figs" id="pr-kpis"></div>
       <h2>Replenishment clocks</h2>
-      <p class="muted">How many days one unit lasts, per 1 ml or g of size. The engine uses these until the PIM supplies usage days per product. Overrides you save here are applied on the next engine run.</p>
-      <div class="scroll"><table class="tbl" id="pr-rules"><thead><tr><th>Axe</th><th>Family</th><th class="n">Days per ml/g</th><th class="n">Min</th><th class="n">Max</th><th class="n">Fixed days</th><th>Your override</th></tr></thead><tbody></tbody></table></div>
+      <p class="muted">How many days one unit lasts, per ml or g. The engine uses these until the PIM supplies usage days per product. Overrides apply on the next engine run.</p>
+      <div class="scroll"><table class="tbl stack" id="pr-rules"><thead><tr><th>Axe</th><th>Family</th><th class="n">Days per ml/g</th><th class="n">Min</th><th class="n">Max</th><th class="n">Fixed</th><th>Your override</th></tr></thead><tbody></tbody></table></div>
       <p class="muted sm" id="pr-rules-msg"></p>
       <h2>Catalogue</h2>
       <div class="filters">
@@ -56,135 +118,91 @@
         <select id="pr-clock" aria-label="Clock"><option value="">All products</option><option value="1">With a clock</option><option value="0">Without a clock</option><option value="set">Gift sets</option></select>
       </div>
       <p class="muted sm" id="pr-count"></p>
-      <div class="scroll"><table class="tbl" id="pr-tbl"><thead><tr><th>Product</th><th>Brand</th><th>Axe / family</th><th class="n">Size</th><th class="n">Days</th><th class="n">Units</th><th class="n">Net €</th></tr></thead><tbody></tbody></table></div>
-      <div class="pager"><button type="button" id="pr-prev">Previous</button><span id="pr-page"></span><button type="button" id="pr-next">Next</button></div>
-    </section>
-
-    <!-- AUDIENCES -->
-    <section class="view" id="v-audiences" hidden>
-      <header class="vh"><h1>Customers &amp; audiences</h1><p class="sub">Build an audience from the engine's recommendations, see who is in it, and send it to the CRM and to stores. A 10% holdout is always kept back to measure the lift.</p></header>
-      <div class="builder">
-        <div class="card bform">
-          <fieldset><legend>Action</legend><div class="chips" id="au-a"></div></fieldset>
-          <fieldset><legend>CRM segment</legend><div class="chips" id="au-s"></div></fieldset>
-          <fieldset><legend>Channel</legend><div class="chips" id="au-c"></div></fieldset>
-          <label>Brand <select id="au-b" aria-label="Brand"><option value="">All brands</option></select></label>
-          <label>Category <select id="au-x" aria-label="Category"><option value="">All categories</option></select></label>
-          <label class="chk"><input type="checkbox" id="au-reach" checked> Only customers reachable in Insider</label>
-          <button type="button" class="ghost" id="au-reset">Reset filters</button>
-        </div>
-        <div class="bres">
-          <div class="kpis" id="au-kpis"></div>
-          <div class="card"><h3>By segment</h3><div class="bars" id="au-seg"></div></div>
-          <div class="card"><h3>Top brands in this audience</h3><div class="bars" id="au-br"></div></div>
-          <div class="card"><h3>Stores with the most customers</h3><div class="scroll"><table class="tbl" id="au-st"><thead><tr><th>Store</th><th class="n">To contact</th><th class="n">Priority</th></tr></thead><tbody></tbody></table></div></div>
-          <div class="card save">
-            <h3>Send this audience</h3>
-            <label>Name <input id="au-name" maxlength="80" placeholder="e.g. VIP Dior Christmas comeback"></label>
-            <div class="row"><button type="button" class="btn" id="au-save">Request export to Insider and stores</button><button type="button" class="ghost" id="au-dl">Download summary</button></div>
-            <p class="muted sm" id="au-msg">The export is built by the engine with Insider ids, a holdout list and per-store staff lists. Requests appear below.</p>
-          </div>
-        </div>
-      </div>
-      <h2>Requested audiences</h2>
-      <div class="scroll"><table class="tbl" id="au-saved"><thead><tr><th>Name</th><th>Filters</th><th class="n">To contact</th><th>Status</th><th>Requested</th><th></th></tr></thead><tbody></tbody></table></div>
-      <h2>How likely each segment is to come back on its own</h2>
-      <p class="muted">Share of last-Christmas shoppers already back in the loaded December 2026 data. The engine uses it as each segment's baseline odds.</p>
-      <div class="card"><div class="bars" id="au-base"></div></div>
-    </section>
-
-    <!-- PURCHASE -->
-    <section class="view" id="v-purchase" hidden>
-      <header class="vh"><h1>Purchase intelligence</h1><p class="sub">Till data from back-office and daily sales extracts. W49: 30 Nov–6 Dec 2026 against 1–7 Dec 2025, net TTC after discounts and returns.</p></header>
-      <div class="kpis" id="pu-kpis"></div>
-      <div class="two">
-        <div class="card"><h3>Net sales by day</h3><div class="seg" id="pu-win"><button type="button" data-w="2026" aria-pressed="true">Dec 2026</button><button type="button" data-w="2025" aria-pressed="false">Oct–Dec 2025</button></div><div class="fig" id="pu-daily"></div></div>
-        <div class="card"><h3>Categories, W49 vs last year</h3><div class="scroll"><table class="tbl" id="pu-axe"><thead><tr><th>Axe</th><th class="n">2025</th><th class="n">2026</th><th class="n">Change</th></tr></thead><tbody></tbody></table></div></div>
-      </div>
-      <div class="two">
-        <div class="card"><h3>Brands, W49 vs last year</h3><div class="scroll"><table class="tbl" id="pu-br"><thead><tr><th>Brand</th><th class="n">2025</th><th class="n">2026</th><th class="n">Change</th><th class="n">Discount</th></tr></thead><tbody></tbody></table></div></div>
-        <div class="card"><h3>Biggest promotions this week</h3><div class="scroll"><table class="tbl" id="pu-pr"><thead><tr><th>Promotion</th><th class="n">Tickets</th><th class="n">Discount €</th></tr></thead><tbody></tbody></table></div></div>
-      </div>
-      <div class="two">
-        <div class="card"><h3>Best-selling products this week</h3><div class="scroll"><table class="tbl" id="pu-prod"><thead><tr><th>Product</th><th>Brand</th><th class="n">Units</th><th class="n">Net €</th></tr></thead><tbody></tbody></table></div></div>
-        <div class="card"><h3>Stores</h3><input type="search" id="pu-sq" placeholder="Find a store code" aria-label="Find store"><div class="scroll tall"><table class="tbl" id="pu-st"><thead><tr><th>Store</th><th class="n">W49 2025</th><th class="n">W49 2026</th><th class="n">Change</th><th class="n">Tickets</th></tr></thead><tbody></tbody></table></div></div>
-      </div>
+      <div class="scroll"><table class="tbl stack" id="pr-tbl"><thead><tr><th>Product</th><th>Brand</th><th>Axe / family</th><th class="n">Size</th><th class="n">Days</th><th class="n">Units</th><th class="n">Net €</th></tr></thead><tbody></tbody></table></div>
+      <div class="pager"><button type="button" class="ghost" id="pr-prev">Previous</button><span id="pr-page"></span><button type="button" class="ghost" id="pr-next">Next</button></div>
     </section>
 
     <!-- MEDIA -->
     <section class="view" id="v-media" hidden>
-      <header class="vh"><h1>Media &amp; analytics</h1><p class="sub">Ads, web analytics and social, through your connectors. Each reader sees what their own connector can reach.</p></header>
-      <div class="scroll"><table class="tbl" id="me-conn"><thead><tr><th>Source</th><th>Route</th><th>Status</th><th>What it adds</th></tr></thead><tbody></tbody></table></div>
-      <div class="card">
-        <h3>Ad performance, last 30 days</h3>
-        <div class="filters">
-          <select id="me-src" aria-label="Ad platform"><option value="facebook">Meta Ads</option><option value="google_ads">Google Ads</option></select>
-          <button type="button" class="btn" id="me-load">Load accounts</button>
-          <select id="me-acc" aria-label="Account" hidden></select>
-          <button type="button" class="btn" id="me-pull" hidden>Load performance</button>
-        </div>
-        <p class="muted sm" id="me-msg">Loads through your Windsor.ai connector. The first time, Claude asks your permission.</p>
-        <div class="kpis" id="me-kpis"></div>
-        <div class="fig" id="me-fig" hidden></div>
-        <div class="scroll"><table class="tbl" id="me-tbl" hidden><thead><tr><th>Campaign</th><th class="n">Spend</th><th class="n">Impressions</th><th class="n">Clicks</th><th class="n">CTR</th><th class="n">CPC</th></tr></thead><tbody></tbody></table></div>
+      <header class="head"><p class="kick">Media &amp; CRM results</p><h1 id="me-title">Media and campaign results</h1><p class="lede">From exports you drop in the project: Meta Ads, Google Ads and GA4 daily reports, and Insider campaign and journey analytics. No paid connector needed.</p></header>
+      <div class="figs" id="me-kpis"></div>
+      <figure class="chart" id="me-chartbox" hidden>
+        <figcaption><b>Daily ad spend</b><span class="key" id="me-key"></span></figcaption>
+        <div class="fig" id="me-fig"></div>
+      </figure>
+      <div id="me-tables" hidden>
+        <h2>Campaigns</h2>
+        <div class="filters"><select id="me-p" aria-label="Platform"><option value="">All platforms</option></select></div>
+        <div class="scroll"><table class="tbl stack" id="me-tbl"><thead><tr><th>Campaign</th><th>Platform</th><th class="n">Spend</th><th class="n">Clicks</th><th class="n">CPC</th><th class="n">Conv.</th><th class="n">Revenue</th><th class="n">ROAS</th></tr></thead><tbody></tbody></table></div>
       </div>
+      <div id="me-crmbox" hidden>
+        <h2>Insider campaigns and journeys</h2>
+        <div class="scroll"><table class="tbl stack" id="me-crm"><thead><tr><th>Campaign</th><th>Channel</th><th>Period</th><th class="n">Sent</th><th class="n">Open</th><th class="n">Click</th><th class="n">Conv.</th><th class="n">Revenue</th></tr></thead><tbody></tbody></table></div>
+      </div>
+      <div class="empty" id="me-empty" hidden>
+        <h2>Drop your first exports to fill this page</h2>
+        <p>Export <b>by day</b> from 1 November and send the files in the project chat, or put them in <code>beauty-intel/imports/</code>. CSV or Excel, English or French.</p>
+        <ol class="steps" id="me-steps"></ol>
+      </div>
+      <h2>Sources</h2>
+      <div class="scroll"><table class="tbl stack" id="me-conn"><thead><tr><th>Source</th><th>Route now</th><th>Status</th><th>Free API later</th></tr></thead><tbody></tbody></table></div>
     </section>
 
     <!-- EXTERNAL INTEL -->
     <section class="view" id="v-intel" hidden>
-      <header class="vh"><h1>External intelligence</h1><p class="sub">Your market knowledge base: competitor prices, promotions, emails, subject lines and discount depth. Shared by every retailer on the platform, written only by you.</p></header>
-      <div class="kpis" id="in-kpis"></div>
+      <header class="head"><p class="kick">External intelligence</p><h1>Market watch</h1><p class="lede">Competitor prices, promotions, emails, subject lines and discount depth. Shared by every retailer on the platform, written only by you.</p></header>
+      <div class="figs" id="in-kpis"></div>
       <div class="two">
-        <form class="card kbform" id="in-form">
+        <form class="panel kbform" id="in-form">
           <h3>Add an observation</h3>
           <div class="grid2">
             <label>Type <select id="f-type"><option value="price">Price</option><option value="promo">Promotion</option><option value="email">Email campaign</option><option value="subject">Subject line</option></select></label>
             <label>Date seen <input type="date" id="f-date" required></label>
-            <label>Retailer <input id="f-ret" required maxlength="60" placeholder="e.g. Sephora"></label>
+            <label>Retailer <input id="f-ret" required maxlength="60" placeholder="Sephora"></label>
             <label>Brand <input id="f-brand" maxlength="60"></label>
             <label class="wide">Product or campaign <input id="f-prod" maxlength="140"></label>
             <label>Regular price € <input id="f-reg" type="number" step="0.01" min="0" inputmode="decimal"></label>
             <label>Promo price € <input id="f-promo" type="number" step="0.01" min="0" inputmode="decimal"></label>
             <label>Discount % <input id="f-disc" type="number" step="0.1" min="0" max="100" inputmode="decimal"></label>
-            <label>Mechanic <select id="f-mech"><option value="">—</option><option>% off</option><option>% off from threshold</option><option>Gift with purchase</option><option>2 for 1 / multibuy</option><option>Free shipping</option><option>Loyalty points</option><option>Other</option></select></label>
-            <label>Channel <select id="f-ch"><option value="">—</option><option>Store</option><option>Web</option><option>Email</option><option>SMS</option><option>Social</option><option>App</option></select></label>
+            <label>Mechanic <select id="f-mech"><option value="">None</option><option>% off</option><option>% off from threshold</option><option>Gift with purchase</option><option>2 for 1 / multibuy</option><option>Free shipping</option><option>Loyalty points</option><option>Other</option></select></label>
+            <label>Channel <select id="f-ch"><option value="">None</option><option>Store</option><option>Web</option><option>Email</option><option>SMS</option><option>Social</option><option>App</option></select></label>
             <label class="wide">Subject line <input id="f-subj" maxlength="200"></label>
             <label class="wide">Source link <input id="f-url" type="url" maxlength="400" placeholder="https://"></label>
             <label class="wide">Notes <textarea id="f-note" rows="2" maxlength="600"></textarea></label>
           </div>
           <div class="row"><button class="btn" type="submit" id="f-save">Save observation</button><span class="muted sm" id="f-msg"></span></div>
         </form>
-        <div class="card">
+        <section>
           <h3>Discount depth by retailer</h3>
-          <p class="muted sm">Average discount % of your price and promo observations, with Marionnaud's biggest promotion this week for reference.</p>
+          <p class="muted sm">Average discount of your price and promo observations, against Marionnaud's discount rate this week.</p>
           <div class="bars" id="in-depth"></div>
-        </div>
+        </section>
       </div>
+      <h2>Knowledge base</h2>
       <div class="filters">
         <input type="search" id="in-q" placeholder="Search the knowledge base" aria-label="Search knowledge base">
         <select id="in-type" aria-label="Type"><option value="">All types</option><option value="price">Price</option><option value="promo">Promotion</option><option value="email">Email campaign</option><option value="subject">Subject line</option></select>
       </div>
-      <div class="scroll"><table class="tbl" id="in-tbl"><thead><tr><th>Date</th><th>Type</th><th>Retailer</th><th>Brand / product</th><th class="n">Price</th><th class="n">Disc.</th><th>Mechanic / subject</th><th></th></tr></thead><tbody></tbody></table></div>
+      <div class="scroll"><table class="tbl stack" id="in-tbl"><thead><tr><th>Date</th><th>Type</th><th>Retailer</th><th>Brand / product</th><th class="n">Price</th><th class="n">Disc.</th><th>Mechanic / subject</th><th></th></tr></thead><tbody></tbody></table></div>
       <p class="muted sm" id="in-empty"></p>
     </section>
 
     <!-- ASK -->
     <section class="view" id="v-ask" hidden>
-      <header class="vh"><h1>Ask the platform</h1><p class="sub">Questions in plain words, answered from this app's data: sales, audiences, products and your knowledge base.</p></header>
-      <div class="card ask">
-        <div class="suggest" id="ask-sug">
-          <button type="button">Which brands are down most this week, and is it discount-driven?</button>
-          <button type="button">How many VIPs can we still bring back before Christmas, and with which brands?</button>
-          <button type="button">Which skincare products have a replenishment clock under 60 days?</button>
-          <button type="button">How deep are competitors discounting compared with us?</button>
-        </div>
-        <form id="ask-form" class="row"><input id="ask-q" maxlength="500" placeholder="Ask about sales, customers, products or the market" aria-label="Question"><button class="btn" type="submit" id="ask-go">Ask</button></form>
-        <div class="answer" id="ask-out" aria-live="polite"></div>
+      <header class="head"><p class="kick">Ask the platform</p><h1>Ask in plain words</h1><p class="lede">Answered from this app's data: sales, audiences, products, media and your market watch.</p></header>
+      <form id="ask-form" class="askbar"><input id="ask-q" maxlength="500" placeholder="Ask about sales, customers, products or the market" aria-label="Question"><button class="btn" type="submit" id="ask-go">Ask</button></form>
+      <div class="suggest" id="ask-sug">
+        <button type="button">Which brands are down most this week, and is it discount-driven?</button>
+        <button type="button">How many VIPs can we still bring back before Christmas, and with which brands?</button>
+        <button type="button">Which skincare products have a replenishment clock under 60 days?</button>
+        <button type="button">How deep are competitors discounting compared with us?</button>
       </div>
+      <div class="answer" id="ask-out" aria-live="polite"></div>
     </section>
   </main>
 </div>
 <div class="tip" id="tip" hidden></div>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 <script src="app.js"></script>
 </body>
 </html>
