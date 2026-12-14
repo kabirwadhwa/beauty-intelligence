@@ -7,7 +7,7 @@
 <meta name="claude:search" content="Beauty Intelligence is a multi-retailer beauty analytics and activation app. It covers product data, customer audiences, purchase intelligence from till data, media results from ad and analytics exports, an external market knowledge base, and an assistant that answers questions over the data. It looks like an editorial trading console: a deep plum rail, white pages with large figures, a this-year versus last-year sales chart and hairline tables. Also called a retail intelligence platform, CDP console or CRM decision engine.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;700;800&family=Inter:opsz,wght@14..32,400;14..32,500;14..32,600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;700;800&family=Hanken+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
@@ -18,7 +18,8 @@
       <select id="tenant"><option value="mrn">Marionnaud</option><option value="" disabled>Add a retailer (soon)</option></select>
     </label>
     <nav class="nav" id="nav" aria-label="Modules">
-      <a href="#overview" data-v="overview">Overview</a>
+      <a href="#journeys" data-v="journeys">Customer journeys</a>
+      <a href="#overview" data-v="overview">This week</a>
       <a href="#purchase" data-v="purchase">Sales</a>
       <a href="#audiences" data-v="audiences">Audiences</a>
       <a href="#product" data-v="product">Product</a>
@@ -30,6 +31,29 @@
   </aside>
 
   <main class="main">
+    <!-- JOURNEYS -->
+    <section class="view" id="v-journeys" hidden>
+      <header class="head"><p class="kick" id="jx-kick">Customer journeys</p><h1 id="jx-title">Reading 746k customers…</h1><p class="lede" id="jx-lede"></p></header>
+      <div class="brief" id="jx-brief"></div>
+      <div class="jx">
+        <div class="jx-main">
+          <div class="jx-bar">
+            <div class="crumbs" id="jx-crumbs"></div>
+            <div class="row">
+              <select id="jx-add" aria-label="Add a filter"><option value="">Add a filter…</option></select>
+              <span class="seg" id="jx-measure"><button type="button" data-m="n" aria-pressed="true">Customers</button><button type="button" data-m="net25" aria-pressed="false">Christmas €</button></span>
+            </div>
+          </div>
+          <div class="flow" id="jx-flow" role="img" aria-label="Customer flow from category to channel to price behaviour to CRM segment to whether they are back"></div>
+          <p class="muted sm">Click any block to follow that path; click it again to let go. Each column splits the same customers a different way, left to right: what they buy, where, how they react to price, who they are in the CRM, and whether they have come back.</p>
+          <section class="jx-side" id="jx-side" aria-live="polite"></section>
+
+          <h2>Behaviours</h2>
+          <div class="personas" id="jx-personas"></div>
+        </div>
+      </div>
+    </section>
+
     <!-- OVERVIEW -->
     <section class="view" id="v-overview">
       <header class="head"><p class="kick" id="ov-week">W49 · 30 Nov – 6 Dec 2026</p><h1 id="ov-title">Loading this week…</h1><p class="lede" id="ov-lede"></p></header>
