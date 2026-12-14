@@ -32,7 +32,7 @@ def main(argv=None):
     a.add_argument("--sms-ids", default="", help="comma-separated SMS campaign ids"); a.add_argument("--check", action="store_true"); a.add_argument("--dry-run", action="store_true")
     a = sp.add_parser("insider-csv", help="no API key: write CSVs per action for Insider's segment upload (holdout left out)"); a.add_argument("tenant"); a.add_argument("--request")
     a = sp.add_parser("insider-import", help="no API key: load analytics exports from the Insider panel (xlsx/csv)"); a.add_argument("tenant"); a.add_argument("files", nargs="+")
-    a.add_argument("--from", dest="d_from", required=True); a.add_argument("--to", dest="d_to", required=True); a.add_argument("--channel", help="email, sms, whatsapp, journey... (default: from file name or a Channel column)")
+    a.add_argument("--from", dest="d_from", help="only for exports without a send date per campaign"); a.add_argument("--to", dest="d_to"); a.add_argument("--channel", help="email, sms, whatsapp, journey... (default: from file name or a Channel column)")
     a = sp.add_parser("media-import", help="load Meta Ads / Google Ads / GA4 exports (csv or xlsx)"); a.add_argument("tenant"); a.add_argument("files", nargs="+")
     a.add_argument("--platform", choices=["meta", "google_ads", "ga4"], help="default: detected from the headers")
     a = sp.add_parser("synthetic", help="generate a synthetic retailer's source files"); a.add_argument("out"); a.add_argument("--customers", type=int, default=3000); a.add_argument("--seed", type=int, default=1)
@@ -121,7 +121,8 @@ def main(argv=None):
         from datetime import date
         from .connectors.insider_files import read_report
         get_tenant(x.tenant)
-        d_from, d_to = date.fromisoformat(x.d_from), date.fromisoformat(x.d_to)
+        d_from = date.fromisoformat(x.d_from) if x.d_from else None
+        d_to = date.fromisoformat(x.d_to) if x.d_to else d_from
         rows, per = [], {}
         for f in x.files:
             r = read_report(f, d_from, d_to, x.channel); rows += r; per[f] = len(r)

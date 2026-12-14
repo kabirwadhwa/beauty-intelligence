@@ -21,7 +21,8 @@ ALIASES = {
     "name": ["campaignname", "campaign", "name", "journeyname", "journey", "nomdelacampagne", "campagne", "nom", "title"],
     "channel": ["channel", "canal"],
     "subject": ["subject", "subjectline", "objet"],
-    "started": ["senddate", "sentdate", "startdate", "date", "launchdate", "datedenvoi", "status"],
+    "tags": ["tags", "campaigntag", "tag"],
+    "started": ["sentdatetimelocal", "senddate", "sentdate", "startson", "starson", "startdate", "date", "launchdate", "datedenvoi"],
     "sent": ["sent", "totalsent", "envoyes", "envoyés", "sentcount"],
     "delivered": ["delivered", "delivery", "delivres", "délivrés", "deliveredcount"],
     "opens": ["uniqueopens", "uniqueopen", "opens", "totalopens", "ouverturesuniques", "ouvertures"],
@@ -67,18 +68,57 @@ def _rows(path: Path) -> list[list]:
     with path.open("rb") as fh:
         magic = fh.read(8)
     if path.suffix.lower() in (".xlsx", ".xls", ".xlsm") or magic.startswith(b"PK") or magic.startswith(b"\xd0\xcf\x11\xe0"):
-        from python_calamine import CalamineWorkbook
-        wb = CalamineWorkbook.from_path(str(path))
-        out = []
-        for name in wb.sheet_names:                   # first sheet that has a recognisable table wins
-            rows = wb.get_sheet_by_name(name).to_python()
-            if _header_index(rows) is not None:
-                return rows
-            out = out or rows
-        return out
+        return _xlsx_rows(path)
     raw = path.read_bytes().decode("utf-8-sig", errors="replace")
     dialect = csv.Sniffer().sniff(raw[:5000], delimiters=",;\t") if raw.strip() else csv.excel
     return list(csv.reader(raw.splitlines(), dialect))
+
+
+def _xlsx_rows(path: Path) -> list[list]:
+    """First sheet with a recognisable table. calamine first; openpyxl when calamine can't read the sheet
+    (Insider's SMS and WhatsApp exports declare a sheet range calamine rejects)."""
+    from python_calamine import CalamineWorkbook
+    names, read = [], None
+    try:
+        wb = CalamineWorkbook.from_path(str(path)); names = wb.sheet_names
+        read = lambda n: wb.get_sheet_by_name(n).to_python()
+    except Exception:
+        pass
+    out = []
+    owb = None
+    for name in names or [None]:
+        rows = None
+        try:
+            rows = read(name) if read and name else None
+        except Exception:
+            rows = None
+        if rows is None:
+            import openpyxl
+            owb = owb or openpyxl.load_workbook(path, read_only=True, data_only=True)
+            for n in ([name] if name else owb.sheetnames):
+                rows = [list(r) for r in owb[n].iter_rows(values_only=True)]
+                if _header_index(rows) is not None:
+                    return rows
+            continue
+        if _header_index(rows) is not None:
+            return rows
+        out = out or rows
+    return out
+
+
+def _day(v):
+    from datetime import datetime as _dt
+    if isinstance(v, _dt):
+        return v.date()
+    if isinstance(v, date):
+        return v
+    s = str(v or "").strip()
+    for fmt in ("%d.%m.%Y %H:%M:%S", "%d.%m.%Y %H:%M", "%d.%m.%Y", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d", "%d/%m/%Y %H:%M", "%d/%m/%Y"):
+        try:
+            return _dt.strptime(s, fmt).date()
+        except ValueError:
+            pass
+    return None
 
 
 def _header_index(rows):
@@ -89,7 +129,8 @@ def _header_index(rows):
     return None
 
 
-def read_report(path, d_from: date, d_to: date, channel: str | None = None, source: str = "insider_export") -> list[dict]:
+def read_report(path, d_from: date | None = None, d_to: date | None = None, channel: str | None = None, source: str = "insider_export") -> list[dict]:
+    """One row per campaign. Period = the campaign's send date when the export has one, else d_from..d_to."""
     path = Path(path)
     rows = _rows(path)
     h = _header_index(rows)
@@ -103,9 +144,10 @@ def read_report(path, d_from: date, d_to: date, channel: str | None = None, sour
             if f not in colmap or rank < colmap[f][1]:
                 colmap[f] = (j, rank)
     col = {f: j for f, (j, _) in colmap.items()}
-    guess = channel or ("email" if "email" in path.name.lower() else "sms" if "sms" in path.name.lower()
-                        else "whatsapp" if "whatsapp" in path.name.lower() else "journey" if re.search(r"journey|architect", path.name, re.I) else "unknown")
-    out = []
+    where = str(path).lower()
+    guess = channel or ("whatsapp" if "whatsapp" in where else "sms" if "sms" in where else "email" if re.search(r"e-?mail|campaign-comparison", where)
+                        else "journey" if re.search(r"journey|architect", where) else "unknown")
+    out, seen = [], {}
     for r in rows[h + 1:]:
         get = lambda f: r[col[f]] if f in col and col[f] < len(r) else None
         vals = {m: _num(get(m)) for m in METRICS}
@@ -115,8 +157,16 @@ def read_report(path, d_from: date, d_to: date, channel: str | None = None, sour
         if _key(name) in ("total", "totals", "overall", "grandtotal") or not name:
             name = "Overall"
         cid = str(get("campaign_id") or "").strip() or f"{path.stem}:{name}"
+        sent_on = _day(get("started"))
+        p0, p1 = (sent_on, sent_on) if sent_on else (d_from, d_to)
+        if p0 is None:
+            raise ValueError(f"{path.name}: no send date column, pass --from and --to")
+        cid = re.sub(r"\.0$", "", cid)
+        k = (cid, p0); seen[k] = seen.get(k, 0) + 1
+        if seen[k] > 1:                                # A/B variants share a campaign id: keep each as its own row
+            cid = f"{cid}/v{seen[k]}"
         out.append({"source": source, "channel": str(get("channel") or guess).strip().lower(), "campaign_id": cid, "name": name,
-                    "subject": get("subject"), "tags": "[]", "started": str(get("started") or ""), "period_from": d_from, "period_to": d_to,
+                    "subject": get("subject"), "tags": json.dumps([t.strip() for t in str(get("tags") or "").split(",") if t.strip()]), "started": str(sent_on or get("started") or ""), "period_from": p0, "period_to": p1,
                     **vals, "raw": json.dumps({str(rows[h][j]): (str(v) if v is not None else None) for j, v in enumerate(r) if j < len(rows[h])}, default=str)})
     return out
 

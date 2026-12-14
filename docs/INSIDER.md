@@ -87,3 +87,4 @@ Columns: insider_id, customer_id, uuid, then the bi_* attributes. Upload each fi
 - SMS / WhatsApp standalone campaigns: their Analytics page export.
 Excel or CSV, English or French headers, title rows above the table are fine; files with no extension are sniffed.
 Rows land in `ops.campaign_result`, the same table the API pull fills, so nothing changes when the keys arrive.
+Insider's own exports load as they come: email "campaign-comparison-report" (one row per send, A/B variants kept as id/v2), and the SMS and WhatsApp "Overall ... Analytics" workbooks (Campaign Metrics sheet). Each campaign is dated by its send date, so --from/--to are only needed for exports without one. First load 2026-12-14: 1,525 campaigns 2025-2026 (email 1,297, SMS 190, WhatsApp 38).

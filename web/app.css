@@ -141,7 +141,10 @@ fieldset{border:0;padding:0;margin:0}legend{font-size:14px;color:var(--mut);marg
 
 /* media empty state */
 .empty{background:var(--soft);border-radius:12px;padding:clamp(20px,3vw,32px);margin-top:8px}
-.empty h2{border:0;padding:0;margin:0 0 8px}
+.empty h2,.empty h3{border:0;padding:0;margin:0 0 8px}
+.tbl .cn{overflow-wrap:anywhere;min-width:220px}
+.tbl small{display:block;color:var(--mut);font-size:13px;max-width:52ch}
+.k-email{background:var(--pl)}.k-sms{background:var(--acc)}.k-whatsapp{background:light-dark(#2f7d6d,#6fcab6)}
 .empty p{margin:0 0 18px;max-width:70ch}
 .steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px}
 .steps li{background:var(--bg);border-radius:10px;padding:16px 18px}

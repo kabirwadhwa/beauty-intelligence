@@ -124,24 +124,38 @@
 
     <!-- MEDIA -->
     <section class="view" id="v-media" hidden>
-      <header class="head"><p class="kick">Media &amp; CRM results</p><h1 id="me-title">Media and campaign results</h1><p class="lede">From exports you drop in the project: Meta Ads, Google Ads and GA4 daily reports, and Insider campaign and journey analytics. No paid connector needed.</p></header>
+      <header class="head"><p class="kick">Media &amp; CRM results</p><h1 id="me-title">Media and campaign results</h1><p class="lede" id="me-lede">From exports you drop in the project: Insider email, SMS and WhatsApp analytics, and Meta Ads, Google Ads and GA4 daily reports. No paid connector needed.</p></header>
+      <div id="me-crmbox" hidden>
+        <div class="figs" id="me-crmkpis"></div>
+        <figure class="chart">
+          <figcaption><b>CRM revenue by month</b><span class="key" id="me-crmkey"></span></figcaption>
+          <div class="fig" id="me-crmfig"></div>
+        </figure>
+        <p class="muted sm" id="me-crmnote"></p>
+        <h2>Campaigns</h2>
+        <div class="filters">
+          <input type="search" id="me-cq" placeholder="Search campaign or subject line" aria-label="Search campaigns">
+          <select id="me-cch" aria-label="Channel"><option value="">All channels</option><option value="email">Email</option><option value="sms">SMS</option><option value="whatsapp">WhatsApp</option></select>
+          <select id="me-cy" aria-label="Year"><option value="">Both years</option><option value="2026">2026</option><option value="2025">2025</option></select>
+          <select id="me-cs" aria-label="Sort"><option value="d">Newest first</option><option value="rev">Most revenue</option><option value="rpk">Most revenue per 1,000 sent</option><option value="ctr">Best click rate</option></select>
+        </div>
+        <p class="muted sm" id="me-ccount"></p>
+        <div class="scroll"><table class="tbl stack" id="me-crm"><thead><tr><th>Campaign</th><th class="n">Sent</th><th class="n">Open</th><th class="n">Click</th><th class="n">Orders</th><th class="n">Revenue</th><th class="n">€ per 1k</th></tr></thead><tbody></tbody></table></div>
+        <div class="pager"><button type="button" class="ghost" id="me-cprev">Previous</button><span id="me-cpage"></span><button type="button" class="ghost" id="me-cnext">Next</button></div>
+      </div>
+      <h2 id="me-adsh">Paid media and web analytics</h2>
       <div class="figs" id="me-kpis"></div>
       <figure class="chart" id="me-chartbox" hidden>
         <figcaption><b>Daily ad spend</b><span class="key" id="me-key"></span></figcaption>
         <div class="fig" id="me-fig"></div>
       </figure>
       <div id="me-tables" hidden>
-        <h2>Campaigns</h2>
         <div class="filters"><select id="me-p" aria-label="Platform"><option value="">All platforms</option></select></div>
         <div class="scroll"><table class="tbl stack" id="me-tbl"><thead><tr><th>Campaign</th><th>Platform</th><th class="n">Spend</th><th class="n">Clicks</th><th class="n">CPC</th><th class="n">Conv.</th><th class="n">Revenue</th><th class="n">ROAS</th></tr></thead><tbody></tbody></table></div>
       </div>
-      <div id="me-crmbox" hidden>
-        <h2>Insider campaigns and journeys</h2>
-        <div class="scroll"><table class="tbl stack" id="me-crm"><thead><tr><th>Campaign</th><th>Channel</th><th>Period</th><th class="n">Sent</th><th class="n">Open</th><th class="n">Click</th><th class="n">Conv.</th><th class="n">Revenue</th></tr></thead><tbody></tbody></table></div>
-      </div>
       <div class="empty" id="me-empty" hidden>
-        <h2>Drop your first exports to fill this page</h2>
-        <p>Export <b>by day</b> from 1 November and send the files in the project chat, or put them in <code>beauty-intel/imports/</code>. CSV or Excel, English or French.</p>
+        <h3>Drop the ads and GA4 exports to fill this part</h3>
+        <p>Export <b>by day</b> from 1 November and send the files in the project chat. CSV or Excel, English or French.</p>
         <ol class="steps" id="me-steps"></ol>
       </div>
       <h2>Sources</h2>

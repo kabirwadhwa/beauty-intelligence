@@ -50,3 +50,13 @@ def test_upload_without_extension(tmp_path):
     ws.append(["Campaign Name", "Sent", "Delivered", "Unique Clicks"]); ws.append(["A", 10, 9, 1])
     p = tmp_path / "x.xlsx"; wb.save(p); q = tmp_path / "file_abc"; q.write_bytes(p.read_bytes())
     assert read_report(q, date(2026, 12, 1), date(2026, 12, 7))[0]["sent"] == 10
+
+
+def test_insider_comparison_report_variants_and_send_dates(tmp_path):
+    wb = Workbook(); ws = wb.active
+    ws.append(["Campaign Name", "Sent date & time (local)", "Subject", "Campaign Tag", "Campaign ID", "Sent", "Delivered", "Unique Open", "Unique Clicks", "Conversion", "Revenue"])
+    ws.append(["Promo", "10.04.2026 09:00:01", "A", "", "5669.0", 100, 99, 30, 5, 1, "1,493 EUR"])
+    ws.append(["Promo", "10.04.2026 09:00:01", "B", "", "5669.0", 100, 98, 31, 6, 2, 20.5])
+    p = tmp_path / "Email Campaign" ; p.mkdir(); f = p / "campaign-comparison-report.xlsx"; wb.save(f)
+    r = read_report(f)
+    assert [x["campaign_id"] for x in r] == ["5669", "5669/v2"] and r[0]["period_from"] == date(2026, 4, 10) and r[0]["channel"] == "email" and r[0]["revenue"] == 1493
