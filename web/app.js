@@ -39,16 +39,234 @@ Promise.resolve().then(async () => {
 });
 
 /* ---------- routing ---------- */
-const views = ['journeys', 'overview', 'product', 'audiences', 'purchase', 'web', 'media', 'intel', 'ask'];
+const views = ['insights', 'journeys', 'overview', 'product', 'audiences', 'purchase', 'web', 'media', 'intel', 'ask'];
 const inited = {};
 function route() {
-  const v = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'journeys';
+  const v = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'insights';
   for (const x of views) $('#v-' + x).hidden = x !== v;
   for (const a of $$('#nav a')) { if (a.dataset.v === v) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
   if (!inited[v]) { inited[v] = 1; (INIT[v] || (() => { }))(); }
   scrollTo(0, 0);
 }
 addEventListener('hashchange', route);
+
+/* ---------- cross-data insights ---------- */
+const P0 = (v) => v == null ? '—' : Math.round(v * 100) + '%';
+const P1 = (v) => v == null ? '—' : (v * 100).toFixed(1) + '%';
+const eurM = (v) => '€' + (v / 1e6).toFixed(v >= 1e7 ? 0 : 1) + 'M';
+const kS = (v) => v >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : v >= 1e3 ? Math.round(v / 1e3) + 'k' : nf.format(Math.round(v));
+const BRANDNAME = { 'YVES ST LAURENT': 'YSL', 'RODRIGUEZ (NARCISO)': 'Narciso Rodriguez', 'LAUDER': 'Estée Lauder', 'MARIONNAUD SKIN SYSTEME': 'Marionnaud Skin', 'MARIONNAUD MAKE UP': 'Marionnaud Make-up', 'RITUALS COSMETICS': 'Rituals' };
+const AXENAME = { ALCOOL: 'Fragrance', SOIN: 'Skincare', MAQUILLAGE: 'Make-up', INSTITUTS: 'Spa treatment', SOLAIRE: 'Suncare', CAPILLAIRE: 'Haircare', DERIVES: 'Bath & body', ACCESSOIRE: 'Accessories' };
+const tcase = (s) => BRANDNAME[s] || s.toLowerCase().replace(/(^|[\s.(-])\w/g, (m) => m.toUpperCase());
+
+function lineFig(box, series, o) {
+  const W = Math.max(320, box.clientWidth || 560), H = box.clientHeight || 240, m = { l: 48, r: 16, t: 14, b: 28 };
+  const xs = series.flatMap((s) => s.pts.map((p) => p[0])), x0 = Math.min(...xs), x1 = Math.max(...xs);
+  const ymax = o.ymax || Math.max(...series.flatMap((s) => s.pts.map((p) => p[1] || 0))) * 1.08;
+  const X = (x) => m.l + (x - x0) / (x1 - x0 || 1) * (W - m.l - m.r), Y = (y) => m.t + (1 - y / ymax) * (H - m.t - m.b);
+  const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': o.label || '' });
+  for (const f of [0, .25, .5, .75, 1]) { const y = Y(ymax * f); svg.append(svgEl('line', { x1: m.l, x2: W - m.r, y1: y, y2: y, stroke: 'var(--line)' })); const t = svgEl('text', { x: m.l - 8, y: y + 4, 'text-anchor': 'end' }); t.textContent = o.yfmt(ymax * f); svg.append(t); }
+  for (const xv of o.xticks || []) { const t = svgEl('text', { x: X(xv[0]), y: H - 6, 'text-anchor': 'middle' }); t.textContent = xv[1]; svg.append(t); }
+  for (const s of series) {
+    svg.append(svgEl('polyline', { points: s.pts.filter((p) => p[1] != null).map((p) => X(p[0]) + ',' + Y(p[1])).join(' '), fill: 'none', stroke: s.color || 'var(--pl)', 'stroke-width': 2, 'stroke-dasharray': s.dash ? '5 4' : '', 'stroke-linejoin': 'round' }));
+  }
+  for (const a of o.marks || []) {
+    const s = series[0], p = s.pts.find((q) => q[0] === a[0]); if (!p) continue;
+    svg.append(svgEl('circle', { cx: X(p[0]), cy: Y(p[1]), r: 4.5, fill: 'var(--acc)', stroke: 'var(--bg)', 'stroke-width': 2 }));
+    const t = svgEl('text', { x: X(p[0]) - 8, y: Y(p[1]) - 10, 'text-anchor': 'end', style: 'fill:var(--ink);font-weight:600' }); t.textContent = a[1]; svg.append(t);
+  }
+  const cross = svgEl('line', { y1: m.t, y2: H - m.b, stroke: 'var(--mut)', 'stroke-width': 1, opacity: 0 }); svg.append(cross);
+  const hit = svgEl('rect', { x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b, fill: 'transparent' }); svg.append(hit);
+  hit.addEventListener('mousemove', (e) => {
+    const r = svg.getBoundingClientRect(), xv = x0 + ((e.clientX - r.left) * W / r.width - m.l) / (W - m.l - m.r) * (x1 - x0);
+    const pts = series.map((s) => s.pts.reduce((b, p) => Math.abs(p[0] - xv) < Math.abs(b[0] - xv) ? p : b));
+    cross.setAttribute('x1', X(pts[0][0])); cross.setAttribute('x2', X(pts[0][0])); cross.setAttribute('opacity', .5);
+    showTip(e, o.xfmt(pts[0][0]) + ' · ' + series.map((s, i) => (series.length > 1 ? s.name + ' ' : '') + o.yfmt(pts[i][1])).join(' · '));
+  });
+  hit.addEventListener('mouseleave', () => { cross.setAttribute('opacity', 0); hideTip(); });
+  box.replaceChildren(svg);
+}
+function colFig(box, rows, o) {
+  const W = Math.max(320, box.clientWidth || 560), H = box.clientHeight || 240, m = { l: 36, r: 8, t: 14, b: 28 };
+  const ymax = Math.ceil(Math.max(...rows.map((r) => r.v)) / 20) * 20, bw = (W - m.l - m.r) / rows.length;
+  const Y = (y) => m.t + (1 - y / ymax) * (H - m.t - m.b);
+  const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': o.label || '' });
+  for (let f = 0; f <= ymax; f += ymax / 4) { svg.append(svgEl('line', { x1: m.l, x2: W - m.r, y1: Y(f), y2: Y(f), stroke: 'var(--line)' })); const t = svgEl('text', { x: m.l - 8, y: Y(f) + 4, 'text-anchor': 'end' }); t.textContent = Math.round(f); svg.append(t); }
+  rows.forEach((r, i) => {
+    const x = m.l + i * bw, rc = svgEl('rect', { x: x + 1, y: Y(r.v), width: Math.max(1, bw - 2), height: Y(0) - Y(r.v), rx: 3, fill: o.hl && o.hl(r) ? 'var(--acc)' : 'var(--pl)' });
+    const hit = svgEl('rect', { x, y: m.t, width: bw, height: H - m.t - m.b, fill: 'transparent' });
+    hit.addEventListener('mousemove', (e) => showTip(e, o.tip(r))); hit.addEventListener('mouseleave', hideTip);
+    svg.append(rc, hit);
+    if (r.x) { const t = svgEl('text', { x: x + bw / 2, y: H - 8, 'text-anchor': 'middle' }); t.textContent = r.x; svg.append(t); }
+  });
+  box.replaceChildren(svg);
+}
+function hb(rows, fmt, hl) {
+  const box = h('div', { class: 'bars sub' }); bars(box, rows, 'k', 'v', fmt);
+  [...box.children].forEach((el, i) => { if (hl && hl(rows[i])) el.classList.add('hl'); el.title = rows[i].tip || ''; });
+  return box;
+}
+function insBlock(no, id, title, paras, figs, move, uses, caveat, chartEl) {
+  return h('article', { class: 'ins', id: 'ins-' + id },
+    h('div', {}, h('p', { class: 'num' }, 'Finding ' + no), h('h3', {}, title), ...paras.map((t) => h('p', {}, t)),
+      move ? h('div', { class: 'move' }, h('b', {}, 'The move'), move) : null,
+      h('div', { class: 'uses' }, 'Combines ', ...uses.map((u) => h('span', {}, u))), caveat ? h('p', { class: 'caveat' }, caveat) : null),
+    h('div', {}, figs ? h('div', { class: 'figs' }, ...figs) : null, chartEl));
+}
+
+async function initInsights() {
+  const I = await J('data/insights.json');
+  const q4 = I.q4, g = Object.fromEntries(I.q4_groups.map((r) => [r.g, r]));
+  const nc = I.new_curve, at = (d) => nc.pts.find((p) => p[0] >= d)[1];
+  const r30 = at(28), r90 = at(91), r180 = nc.pts[nc.pts.length - 1][1];
+  const one = I.days.find((d) => d.k === 1), allN = I.days.reduce((a, d) => a + d.n, 0), allV = I.days.reduce((a, d) => a + d.net, 0);
+  const pc = (p, ch) => I.pace.find((r) => r.p === p && r.ch === ch);
+  const tyN = I.pace.filter((r) => r.p === 'ty').reduce((a, r) => a + r.net, 0), lyN = I.pace.filter((r) => r.p === 'ly').reduce((a, r) => a + r.net, 0);
+  const st = (p) => pct(pc('ty', p).net, pc('ly', p).net), dr = (p, ch) => -pc(p, ch).disc / pc(p, ch).gross;
+  const oc = (p, ch) => I.pace_oct.find((r) => r.p === p && r.ch === ch).net;
+  const om = Object.fromEntries(I.omni.map((r) => [r.g, r])), both = om['Store + e-shop'], so = om['Store only'];
+  const inst = I.inst.find((r) => r.i), noinst = I.inst.find((r) => !r.i), fi = I.first_inst.find((r) => r.i);
+  const qv = I.quiet.find((r) => r.t === 'Privilege VIP'), qd = I.quiet.find((r) => r.t === 'Privilege Diamond');
+  const cg = Object.fromEntries(I.crm_groups.map((r) => [r.g, r])), rpk = (r) => r.rev / r.dlv * 1000;
+  const ga = I.ga4, gach = Object.fromEntries(ga.ch.map((c) => [c.ch, c]));
+  const oneRetVal = g['1 visit'].y / g['1 visit'].r;
+
+  // value at stake
+  const V = [
+    { id: 'second', t: 'Win the second visit', s: `+5 pts on ${kS(nc.n)} new customers × ${eur(I.rep_value.after)} they spend after visit one`, v: nc.n * .05 * I.rep_value.after },
+    { id: 'christmas', t: 'Bring back last Christmas’s one-timers', s: `5% of ${kS(I.q4_onevisit_gone.n)} single-visit shoppers not seen since × ${eur(oneRetVal)}`, v: I.q4_onevisit_gone.n * .05 * oneRetVal },
+    { id: 'stores', t: 'Lift the weakest quarter of stores to median', s: `${kS(I.store_gap.cust)} more returning customers × ${eur(I.ret_value)}`, v: I.store_gap.cust * I.ret_value },
+    { id: 'vip', t: 'Re-engage quiet VIP & Diamond members', s: `a quarter of ${kS(qv.q + qd.q)} top-tier members silent since summer, at their 2026 spend`, v: .25 * (qv.net + qd.net) },
+  ];
+  V.sort((a, b) => b.v - a.v);
+  const tot = V.reduce((a, r) => a + r.v, 0), vmax = Math.max(...V.map((r) => r.v));
+  $('#in-stake').replaceChildren(...V.map((r, i) => h('a', { class: 'sk', href: '#insights', onclick: (e) => { e.preventDefault(); $('#ins-' + r.id).scrollIntoView({ behavior: 'smooth' }); } },
+    h('span', { class: 'no' }, String(i + 1).padStart(2, '0')), h('span', { class: 'w' }, h('b', {}, r.t), h('small', {}, r.s)), h('span', { class: 'tr' }, h('i', { style: `width:${r.v / vmax * 100}%` })), h('span', { class: 'v' }, eurM(r.v)))),
+    h('div', { class: 'sk tot' }, h('span'), h('span', { class: 'w' }, h('b', {}, 'Together'), h('small', {}, 'before any new customer is acquired')), h('span', { class: 'tr', style: 'background:none' }), h('span', { class: 'v' }, eurM(tot))));
+
+  $('#in-title').textContent = `Marionnaud doesn’t have a traffic problem. It has a second-visit problem.`;
+  $('#in-lede').textContent = `${P0(one.n / allN)} of the ${kS(allN)} card holders who shopped in 2026 came on a single day. Only ${P0(r90)} of new customers return within three months, and half of last Christmas’s shoppers never came back. Everything that separates a €100 customer from a €500 one happens after the first ticket: a second category, a second channel, a spa treatment, a store team that follows up. Ten findings, each built by joining at least two of the sources below.`;
+  $('#in-kick').textContent = `Cross-data insights · data to ${new Date(I.as_of + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}`;
+  $('#in-srcs').replaceChildren(...[['Till 2026', `${kS(I.totals.tickets)} tickets`], ['Till Q4 2025', `${kS(I.q4tot.tickets)} tickets`], ['Customer file', 'RFM + preferred store'], ['Loyalty tiers', '3.74M profiles'], ['Insider', `${n0(I.crm_groups.reduce((a, r) => a + r.n, 0))} 2026 campaigns`], ['GA4', 'Nov–Dec sessions & revenue'], ['Product catalogue', 'category & brand']].map(([a, b]) => h('span', {}, h('b', {}, a), ' · ', b)));
+
+  const L = $('#in-list'); L.replaceChildren();
+  const fig = (cls) => h('div', { class: 'fig ' + (cls || '') });
+
+  // 1 second visit
+  const f1 = fig();
+  L.append(insBlock(1, 'second', `Two in three new customers never make a second visit, and the first two weeks decide the most`,
+    [`Of ${kS(nc.n)} customers whose first 2026 ticket fell between January and early May (and who had not bought in Q4 2025), ${P0(r30)} were back within 30 days, ${P0(r90)} within 90 and ${P0(r180)} within 180. The first two weeks bring back as many customers as the following four; after that, returns trickle in at a slowly falling rate.`,
+     `It matters because the second visit is where value comes from. Single-day customers are ${P0(one.n / allN)} of the base but ${P0(one.net / allV)} of sales. Customers who did come back spent ${eur(I.rep_value.after)} more in the year on top of a ${eur(I.rep_value.first)} first ticket.`],
+    [kpi('Back in 30 days', P0(r30)), kpi('Back in 180 days', P0(r180), null, 'act'), kpi('Spent after visit one', eur(I.rep_value.after), 'by those who returned')],
+    'A day-3 to day-30 sequence for every first-time customer (thank-you from their store, sample of a second category, a reason to come back within the month) with a 10% holdout to prove it. This is the core of the replenish journey already built in Audiences.',
+    ['Till 2026', 'Till Q4 2025'], 'New = no ticket in Q4 2025 and first 2026 ticket 5 Jan–8 May, so every customer has 180 days of history. Some may have bought before October 2025.',
+    h('figure', { class: 'chart' }, h('figcaption', {}, h('b', {}, 'Share of new customers back, by days since first visit')), f1)));
+  requestAnimationFrame(() => lineFig(f1, [{ name: 'Back', pts: nc.pts }], { yfmt: P0, xfmt: (x) => 'Day ' + x, ymax: .4, xticks: [[0, 'Day 0'], [42, '42'], [91, '91'], [140, '140'], [182, '182']], marks: [[28, P0(r30) + ' by day 30'], [91, P0(r90) + ' by day 90']], label: 'Cumulative share of new customers who returned' }));
+
+  // 2 christmas cohort
+  const rows2 = ['3+ visits', '2 visits', '1 visit', 'Store + e-shop', 'Store only', 'E-shop only', 'Own use, 1 visit', 'Gift sets, 1 visit'].map((k) => ({ k, v: g[k].r, tip: `${n0(g[k].n)} customers, ${eur(g[k].q4)} at Christmas` }));
+  const c2 = h('div', {}, h('h4', {}, 'Bought again in 2026 (to 6 Nov), by how they shopped at Christmas 2025'), hb(rows2, P0, (r) => r.v < .45));
+  L.append(insBlock(2, 'christmas', `Half of last Christmas’s ${kS(q4.n)} shoppers did not come back in 2026, and gift buyers are the leakiest`,
+    [`Between 6 October and 14 December 2025, ${n0(q4.n)} card holders spent ${eurM(q4.net)}. By 6 November 2026 only ${P0(q4.back / q4.n)} had bought again. The split is stark: ${P0(g['3+ visits'].r)} of those who came three times returned, against ${P0(g['1 visit'].r)} of one-visit shoppers, and just ${P0(g['Gift sets, 1 visit'].r)} of one-visit gift-set buyers.`,
+     `${kS(I.q4_onevisit_gone.n)} single-visit Christmas shoppers, worth ${eurM(I.q4_onevisit_gone.net)} last December, have not been seen since. E-shop-only shoppers returned at ${P0(g['E-shop only'].r)}, store-only at ${P0(g['Store only'].r)}, and those who used both at ${P0(g['Store + e-shop'].r)}.`],
+    null,
+    'Treat this December’s gift buyers as a new cohort from day one: capture who they are buying for, hand them an own-use reason to come back in January (sample, spa voucher, double points on a first self-purchase), and get a second December visit from anyone with only one so far.',
+    ['Till Q4 2025', 'Till 2026', 'Product catalogue'], 'Gift sets = any “coffret” family line in the Christmas basket. Returns are measured to 6 Nov 2026; the 7–29 Nov 2026 till data is not loaded.', c2));
+
+  // 3 christmas 2026 pacing
+  const f3 = fig('tall');
+  L.append(insBlock(3, 'pace', `Christmas 2026 is ${pctS(pct(tyN, lyN)).replace('−', 'down ')} so far, and most of the gap is online`,
+    [`From 30 November to 14 December, net sales were ${eurM(tyN)} against ${eurM(lyN)} on the same weekdays last year. Stores are ${pctS(st('Stores'))}; the e-shop is ${pctS(st('E-shop'))} (${eurS(pc('ty', 'E-shop').net - pc('ly', 'E-shop').net)} in two weeks). In October the e-shop was only ${pctS(pct(oc('ty', 'E-shop'), oc('ly', 'E-shop')))}, so online has slipped further into peak.`,
+     `GA4, a completely separate source, tells the same story: online revenue ${pctS(pct(ga.rev, ga.rev_ly))} from 1 November, with sessions ${pctS(pct(ga.s, ga.s_ly))}. Direct traffic revenue is ${pctS(pct(gach.Direct.rev, gach.Direct.rev_ly))} and organic search ${pctS(pct(gach['Organic Search'].rev, gach['Organic Search'].rev_ly))}, while paid search is flat. Discounts are shallower than last year (stores ${P0(dr('ty', 'Stores'))} of gross vs ${P0(dr('ly', 'Stores'))}, e-shop ${P0(dr('ty', 'E-shop'))} vs ${P0(dr('ly', 'E-shop'))}), which protects margin but costs volume online, where shoppers compare.`],
+    [kpi('Stores', pctS(st('Stores')), eurS(pc('ty', 'Stores').net)), kpi('E-shop (till)', pctS(st('E-shop')), eurS(pc('ty', 'E-shop').net), 'act'), kpi('Online (GA4)', pctS(pct(ga.rev, ga.rev_ly)), 'since 1 Nov')],
+    'Put the remaining gifting days’ effort online: re-target this year’s e-shop browsers and last year’s e-shop-only gift buyers (they are the least loyal group in finding 2), and check that the shallower online discount is a choice, not an accident of the offer calendar.',
+    ['Power BI daily extracts', 'Till Q4 2025', 'GA4'], 'Same weekdays: 30 Nov–14 Dec 2026 vs 1–15 Dec 2025. Net TTC after discounts and returns, gift cards excluded.',
+    h('figure', { class: 'chart' }, h('figcaption', {}, h('b', {}, 'Net sales by day'), h('span', { class: 'key' }, h('i', { class: 'k-ty' }), '2026 ', h('i', { class: 'k-ly' }), 'same weekday 2025')), f3)));
+  const wd = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  requestAnimationFrame(() => lineFig(f3, [{ name: '2026', pts: I.pace_daily.map((r) => [r.i, r.ty]) }, { name: '2025', dash: 1, color: 'var(--mut)', pts: I.pace_daily.map((r) => [r.i, r.ly]) }],
+    { yfmt: eurS, xfmt: (i) => wd[i % 7] + ' ' + new Date(Date.UTC(2026, 10, 30 + i)).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }), xticks: [[0, 'Mon 30 Nov'], [7, 'Mon 7 Dec'], [14, 'Mon 14 Dec']], label: 'Daily net sales December 2026 vs 2025' }));
+
+  // 4 omnichannel
+  const rows4 = I.omni_tier.map((r) => ({ k: r.t.replace('Privilege ', ''), v: r.r, tip: n0(r.n) + ' active members' }));
+  L.append(insBlock(4, 'omni', `Customers who use both the store and the e-shop are worth ${(both.avg / so.avg).toFixed(1)}× a store-only customer`,
+    [`Only ${P0(both.n / (both.n + so.n + om['E-shop only'].n))} of 2026 customers (${kS(both.n)}) bought in both channels, yet they made ${P0(both.net / (both.net + so.net + om['E-shop only'].net))} of card sales: ${eur(both.avg)} each over ${both.visits.toFixed(1)} visits, against ${eur(so.avg)} and ${so.visits.toFixed(1)} for store-only.`,
+     `It’s the same in last year’s cohort: ${P0(g['Store + e-shop'].r)} of two-channel Christmas shoppers came back, against ${P0(g['Store only'].r)} for store-only. And it climbs with tier: ${P0(I.omni_tier[0].r)} of Privilege members use both, ${P0(I.omni_tier[2].r)} of Diamonds.`],
+    [kpi('Store + e-shop', eur(both.avg), `${both.visits.toFixed(1)} visits`, 'act'), kpi('Store only', eur(so.avg), `${so.visits.toFixed(1)} visits`), kpi('E-shop only', eur(om['E-shop only'].avg), `${om['E-shop only'].visits.toFixed(1)} visits`)],
+    'Make the second channel the goal of the first-visit journey: e-shop account and wishlist at the till, click & collect and stock-check in store for online shoppers. Measure channel crossing per store.',
+    ['Till 2026', 'Loyalty tiers', 'Till Q4 2025'], 'Association, not proof of cause: heavy buyers naturally touch more channels. A holdout test on a cross-channel nudge would settle how much is causal.',
+    h('div', {}, h('h4', {}, 'Share of active members using both channels, by tier'), hb(rows4, P0, (r) => r.k === 'Member'))));
+
+  // 5 gateway category & brand
+  const ax = I.gate_axe.map((r) => ({ k: AXENAME[r.k] || r.k, v: r.r, tip: `${n0(r.n)} new customers started here` }));
+  const br = I.gate_brand.filter((r) => r.k.length > 2), brRows = [...br.slice(0, 5), ...br.slice(-5)].map((r) => ({ k: tcase(r.k), v: r.r, tip: `${n0(r.n)} new customers started with this brand` }));
+  const fra = I.gate_axe.find((r) => r.k === 'ALCOOL'), soin = I.gate_axe.find((r) => r.k === 'SOIN'), nAll = I.gate_axe.reduce((a, r) => a + r.n, 0);
+  L.append(insBlock(5, 'gateway', `What a customer buys first predicts whether they come back: skincare starters return ${(soin.r / fra.r).toFixed(1)}× more than fragrance`,
+    [`${P0(fra.n / nAll)} of new customers start with fragrance, and only ${P0(fra.r)} of them buy again within six months. Skincare starters return at ${P0(soin.r)}, and those whose first visit includes a spa treatment at ${P0(I.gate_axe[0].r)}. Skincare runs out; a bottle of perfume lasts a year.`,
+     `By brand, first purchases of ${tcase(br[0].k)}, ${tcase(br[1].k)} and ${tcase(br[2].k)} bring customers back at ${P0(br[2].r)}–${P0(br[0].r)}; gift-led fragrance houses such as ${tcase(br[br.length - 1].k)} and ${tcase(br[br.length - 2].k)} sit near ${P0(br[br.length - 1].r)}.`],
+    null,
+    'Give every fragrance-first customer a reason to try skincare: a personalised sample at the till and a skin diagnosis invitation in the day-10 message. Brief brand partners with these return rates: they are a lever in co-op funding talks.',
+    ['Till 2026', 'Product catalogue'], 'Main category or brand = largest share of the first ticket. Brands with 5,000+ starters shown.',
+    h('div', {}, h('h4', {}, 'Back within 180 days, by first category'), hb(ax, P0, (r) => r.k === 'Fragrance'), h('h4', {}, 'By first brand: top 5 and bottom 5'), hb(brRows, P0, (r) => r.v < .3))));
+
+  // 6 spa
+  L.append(insBlock(6, 'spa', `Spa clients spend ${(inst.avg / noinst.avg).toFixed(1)}× more, yet only ${P1(inst.n / (inst.n + noinst.n))} of store customers use the institute`,
+    [`${kS(inst.n)} card holders had a treatment in 2026. They spent ${eur(inst.avg)} each across ${inst.visits.toFixed(1)} visits, against ${eur(noinst.avg)} and ${noinst.visits.toFixed(1)} for other store customers. New customers whose first ticket included a treatment came back at ${P0(fi.r)} within six months, the best of any starting point.`,
+     `The institute is a retention engine that is barely used: a treatment books the next visit by design.`],
+    [kpi('Spa clients spend', eur(inst.avg), `${inst.visits.toFixed(1)} visits a year`, 'act'), kpi('Other store customers', eur(noinst.avg), `${noinst.visits.toFixed(1)} visits`), kpi('New, first visit with a treatment', P0(fi.r), 'back within 180 days')],
+    'Offer a 15-minute treatment (or a voucher for one) to skincare buyers and to one-visit Christmas shoppers in stores with an institute. Track the treatment-to-retail conversion per store.',
+    ['Till 2026', 'Product catalogue'], 'Spa = Diffusion “Prestations institut”. Spa clients are already more engaged, so part of the gap is selection.', null));
+
+  // 7 quiet VIPs
+  const r7 = [{ k: 'VIP & Diamond emails', v: rpk(cg['VIP & Diamond emails']) }, { k: 'SMS', v: rpk(cg.SMS) }, { k: 'Store-offer emails', v: rpk(cg['Store-offer emails']) }, { k: 'Mass emails', v: rpk(cg['Mass emails']) }].map((r) => ({ ...r, tip: '' }));
+  L.append(insBlock(7, 'vip', `${n0(qv.q + qd.q)} VIP and Diamond members have gone quiet, worth ${eurM(qv.net + qd.net)} this year`,
+    [`Cross the loyalty tiers with the tills: ${n0(qd.q)} Diamond and ${n0(qv.q)} VIP members bought in 2026 but not since before 1 September, and none of them has shopped this December. They spent ${eur(qd.avg)} (Diamond) and ${eur(qv.avg)} (VIP) on average before going silent, about ${Math.round((qd.days + qv.days) / 2 / 30)} months ago. Another ${n0(qd.never + qv.never)} top-tier members have not bought at all in 2026.`,
+     `Insider shows what works for them: emails written for VIP and Diamond members earned ${eur(rpk(cg['VIP & Diamond emails']))} per 1,000 delivered in 2026, ${(rpk(cg['VIP & Diamond emails']) / rpk(cg['Mass emails'])).toFixed(1)}× a mass email, with fewer unsubscribes.`],
+    [kpi('Diamond, quiet', n0(qd.q), eurS(qd.net) + ' spent in 2026', 'act'), kpi('VIP, quiet', n0(qv.q), eurS(qv.net) + ' spent in 2026', 'act')],
+    'A named list per store this week: a call or personal message from the store manager, then a VIP-only email with a private-evening or gift offer before 24 December. These are the most valuable customers you have who are not shopping.',
+    ['Loyalty tiers', 'Till 2026', 'Power BI daily extracts', 'Insider'], 'Tier from the Insider profile export of 16 Dec 2026. Revenue per email is Insider-attributed (see finding 9).',
+    h('div', {}, h('h4', {}, 'Revenue per 1,000 delivered, 2026 (Insider)'), hb(r7, (v) => eur(v), (r) => r.k.startsWith('VIP')))));
+
+  // 8 stores
+  const sr = I.store_rows, top5 = sr.slice(0, 5), bot5 = sr.slice(-5).reverse();
+  const f8 = fig();
+  L.append(insBlock(8, 'stores', `Some stores keep their Christmas customers, others lose them: a ${Math.round((I.store.p90 - I.store.p10) * 100)}-point gap after allowing for mix`,
+    [`For every store we took the customers whose main Christmas 2025 store it was and checked who bought again in 2026, then compared with what that store’s mix of one-, two- and three-visit customers would predict. The best stores beat expectation by up to ${Math.round(I.store.max * 100)} points; the weakest fall ${Math.round(-I.store.min * 100)} points short. The middle 80% spans ${Math.round(I.store.p10 * 100)} to +${Math.round(I.store.p90 * 100)} points.`,
+     `If the ${I.store_gap.stores} stores in the bottom quarter only reached the median, ${kS(I.store_gap.cust)} more customers would have come back. Best: ${top5.map((r) => r.st).join(', ')}. Weakest: ${bot5.map((r) => r.st).join(', ')}.`],
+    null,
+    'Use the top stores as the playbook (what do their teams do after a sale?) and give the bottom quarter a weekly follow-up list of their own one-visit customers. Make “customers back” a store KPI next to sales.',
+    ['Till Q4 2025', 'Till 2026', 'Store network'], 'Stores with 500+ Christmas customers (376). Expected rate uses visit mix only; local competition and footfall are not modelled.',
+    h('figure', { class: 'chart' }, h('figcaption', {}, h('b', {}, 'Number of stores by return rate vs expected, in points'), h('span', { class: 'key' }, h('i', { style: 'background:var(--acc)' }), 'about the bottom quarter')), f8)));
+  requestAnimationFrame(() => colFig(f8, (() => { const m = Object.fromEntries(I.store_hist.map((r) => [r.b, r.n])), b0 = I.store_hist[0].b, b1 = I.store_hist[I.store_hist.length - 1].b, o = []; for (let b = b0; b <= b1; b += 2.5) o.push({ b, n: m[b] || 0 }); return o; })().map((r) => ({ v: r.n, b: r.b, x: r.b % 10 === 0 ? (r.b > 0 ? '+' : r.b < 0 ? '−' : '') + Math.abs(r.b) : '' })), { hl: (r) => r.b < I.store.p25 * 100, tip: (r) => `${r.v} stores at ${r.b >= 0 ? '+' : ''}${r.b} to ${r.b >= -2.5 ? '+' : ''}${r.b + 2.5} pts vs expected`, label: 'Stores by retention versus expected' }));
+
+  // 9 CRM
+  const em = I.email_monthly.filter((r) => r.m < '2026-11');
+  const r9 = em.map((r) => ({ k: new Date(r.m + '-15').toLocaleDateString('en-GB', { month: 'short' }) + ` · ${(r.dlv / 1e6).toFixed(0)}M sent`, v: r.rev / r.dlv * 1000 }));
+  const jan = em[0], sep = em.find((r) => r.m === '2026-09');
+  L.append(insBlock(9, 'crm', `Fewer emails made each one earn more, but Insider credits itself with ${(I.attr.ins / I.attr.ga).toFixed(1)}× what GA4 sees`,
+    [`Email volume fell from ${(jan.dlv / 1e6).toFixed(0)}M delivered in January to ${(sep.dlv / 1e6).toFixed(0)}M in September, and revenue per 1,000 delivered rose from ${eur(jan.rev / jan.dlv * 1000)} to ${eur(sep.rev / sep.dlv * 1000)}. SMS earns ${eur(rpk(cg.SMS))} per 1,000, ${(rpk(cg.SMS) / rpk(cg['Mass emails'])).toFixed(1)}× a mass email. Email still cost ${kS(I.crm_2026.unsub)} unsubscribes this year.`,
+     `On the ${I.attr.n} campaigns we could match, Insider attributes ${eurM(I.attr.ins)} and GA4 last-click ${eurM(I.attr.ga)}. They use different rules (Insider credits tracked purchases, in store too, inside its attribution window after a send; GA4 only the last online click), so neither measures what the message caused. The ${eurM(I.crm_2026.rev)} CRM figure in reports is an attribution claim, not incremental revenue.`],
+    null,
+    'Keep targeting tight (segment by finding 1, 2 and 7 rather than full-base blasts) and put a 10% holdout on every recurring journey, so CRM is judged on incremental sales from the till, not on Insider attribution.',
+    ['Insider', 'GA4'], 'Email months with 5,000+ delivered per campaign. Nov–Dec excluded from the trend because peak season inflates revenue per send.',
+    h('div', {}, h('h4', {}, 'Email revenue per 1,000 delivered, 2026 (Insider)'), hb(r9, (v) => eur(v), (r) => r.v > 70))));
+
+  // 10 data gaps
+  L.append(insBlock(10, 'gaps', `${kS(I.reach.n)} active customers can’t be reached, and ${n0(I.underrec.n)} big spenders aren’t recognised`,
+    [`${n0(I.reach.n)} cards that bought in 2026 (${eurM(I.reach.net)}) appear in neither the customer file nor the Insider profile export, so no campaign can reach them. ${n0(I.underrec.n)} members still at Privilege tier spent €800 or more this year (${eurM(I.underrec.net)}), more than the median VIP (${eur(I.underrec.vip_med)}).`,
+     `Insider’s preferred store matches the store a customer actually used most in 2026 for only ${P0(I.pstore[1])} of ${kS(I.pstore[0])} customers, because it was frozen in March. Store lists built on it send a third of customers to the wrong team.`],
+    [kpi('Not reachable', kS(I.reach.n), eurS(I.reach.net) + ' in 2026', 'act'), kpi('Under-recognised', n0(I.underrec.n), '€800+ but Privilege tier'), kpi('Preferred store right', P0(I.pstore[1]))],
+    'Fix the plumbing before the next season: daily card sync from the tills to Insider, a tier upgrade run on rolling 12-month spend, and preferred store recomputed monthly from tickets (the engine already does this for its store lists).',
+    ['Till 2026', 'Customer file', 'Insider profile export', 'Loyalty tiers'], `Staff and professional cards (${n0(I.staff)} cards with 45 or more tickets in 2026) are excluded throughout.`, null));
+
+  $('#in-method').replaceChildren(...[
+    ['Tills', `Back-office extracts for 2026 W1–W45 (29 Dec 2025–6 Nov 2026) and Q4 2025 (6 Oct–14 Dec 2025), plus Power BI daily extracts for 30 Nov–14 Dec 2026. ${kS(I.totals.tickets)} tickets in 2026. 7–29 Nov 2026 is not in any file.`],
+    ['Sales measure', 'Net TTC after discounts and returns, gift cards excluded. Card tickets only for customer analyses; staff and professional cards (45+ tickets) removed.'],
+    ['Customers', `Card number joins the tills to the customer file (RFM, preferred store, 7 Dec), the Insider profile export with loyalty tier (16 Dec) and the all-cards export (17 Dec). Cards are processed inside the warehouse; only aggregates leave it.`],
+    ['CRM and web', 'Insider panel exports (email comparison, SMS and WhatsApp analytics, to 14 Dec) and GA4 through Supermetrics (1 Nov–18 Dec vs same weekdays 2025).'],
+    ['Value at stake', 'Each line uses one explicit assumption shown next to it. Figures are annualised net sales, not margin, and are not additive with certainty: some customers appear in more than one play.'],
+    ['Rebuild', 'tools/make_insights_data.py reads the raw files and writes data/insights.json.'],
+  ].map(([a, b]) => h('p', {}, h('b', {}, a + '. '), b)));
+}
 
 /* ---------- customer journeys ---------- */
 const JX = { f: {}, m: 'n' };
@@ -753,7 +971,7 @@ async function ask() {
 }
 
 /* ---------- start ---------- */
-const INIT = { journeys: initJourneys, overview: initOverview, product: initProduct, audiences: initAudiences, purchase: initPurchase, web: initWeb, media: initMedia, intel: initIntel, ask: initAsk };
+const INIT = { insights: initInsights, journeys: initJourneys, overview: initOverview, product: initProduct, audiences: initAudiences, purchase: initPurchase, web: initWeb, media: initMedia, intel: initIntel, ask: initAsk };
 function dbReady() {
   if (cap.db) cap.db.collection('usage_overrides').onSnapshot((s) => { PR.overrides = Object.fromEntries(s.docs.map((d) => [d.id, d.data()])); if (PR.rules) drawRules(); }, () => { });
   if (inited.product && PR.rules) drawRules();

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Beauty Intelligence</title>
-<meta name="claude:search" content="Beauty Intelligence is a multi-retailer beauty analytics and activation app. It covers product data, customer audiences, purchase intelligence from till data, media results from ad and analytics exports, an external market knowledge base, and an assistant that answers questions over the data. It looks like an editorial trading console: a deep plum rail, white pages with large figures, a this-year versus last-year sales chart and hairline tables. Also called a retail intelligence platform, CDP console or CRM decision engine.">
+<meta name="claude:search" content="Beauty Intelligence is a multi-retailer beauty analytics and activation app. Its home page lists ten cross-data findings with the money at stake. It also covers product data, customer audiences, purchase intelligence from till data, media results from ad and analytics exports, an external market knowledge base, and an assistant that answers questions over the data. It looks like an editorial trading console: a deep plum rail, white pages with large figures, a this-year versus last-year sales chart and hairline tables. Also called a retail intelligence platform, CDP console or CRM decision engine.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;700;800&family=Hanken+Grotesk:wght@400;500;600&display=swap" rel="stylesheet">
@@ -18,6 +18,7 @@
       <select id="tenant"><option value="mrn">Marionnaud</option><option value="" disabled>Add a retailer (soon)</option></select>
     </label>
     <nav class="nav" id="nav" aria-label="Modules">
+      <a href="#insights" data-v="insights">What the data says</a>
       <a href="#journeys" data-v="journeys">Customer journeys</a>
       <a href="#overview" data-v="overview">This week</a>
       <a href="#purchase" data-v="purchase">Sales</a>
@@ -32,6 +33,18 @@
   </aside>
 
   <main class="main">
+    <!-- INSIGHTS -->
+    <section class="view" id="v-insights" hidden>
+      <header class="head"><p class="kick" id="in-kick">Cross-data insights</p><h1 id="in-title">Reading every source…</h1><p class="lede" id="in-lede"></p></header>
+      <div class="srcs" id="in-srcs" aria-label="Sources combined"></div>
+      <h2>Where the money is</h2>
+      <p class="muted sm" style="max-width:75ch;margin-top:-4px">Each line is one finding below, priced with a stated, deliberately modest assumption. Estimates of annual net sales TTC, not a forecast.</p>
+      <div class="stake" id="in-stake"></div>
+      <div id="in-list"></div>
+      <h2>How this was built</h2>
+      <div class="method" id="in-method"></div>
+    </section>
+
     <!-- JOURNEYS -->
     <section class="view" id="v-journeys" hidden>
       <header class="head"><p class="kick" id="jx-kick">Customer journeys</p><h1 id="jx-title">Reading 746k customers…</h1><p class="lede" id="jx-lede"></p></header>
