@@ -13,7 +13,8 @@ cross-retailer benchmarks sit on top.
 | Decisions | Christmas comeback, replenish, win back, 10% holdout | `sql/decisions.sql` |
 | Activation | CRM audience CSV, holdout list, per-store staff lists, decision log | `pipeline.export` |
 | Measurement | Test vs holdout buy rate, 95% interval, incremental revenue | `pipeline.measure` |
-| Media & analytics | Read in the web app through Windsor.ai | `web/` |
+| Web analytics (GA4) | Live through Supermetrics: Website page refreshes in the app; batch snapshot via `bi ga4-snapshot` | `connectors/ga4_supermetrics.py`, `web/` |
+| Paid media | Meta Ads and Google Ads exports into `ops.media_daily` | `connectors/media_files.py` |
 | External intelligence | Shared knowledge base (platform admins write) | `kb.py` |
 | Benchmarks | Cohort medians, published only with 3+ retailers | `benchmark.py` |
 | API | Per-tenant API keys and roles | `api/app.py` |
@@ -41,3 +42,4 @@ make api                                     # http://localhost:8080/docs
 - [docs/PRODUCTION.md](docs/PRODUCTION.md): hosting plan and what is still needed
 - [docs/INSIDER.md](docs/INSIDER.md): Insider connector, credentials and segment set-up
 - [docs/MEDIA.md](docs/MEDIA.md): Meta Ads, Google Ads and GA4 exports without paid connectors
+- [docs/GA4.md](docs/GA4.md): Google Analytics 4 through Supermetrics, live in the app and as a snapshot
