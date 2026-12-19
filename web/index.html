@@ -23,6 +23,7 @@
       <a href="#purchase" data-v="purchase">Sales</a>
       <a href="#audiences" data-v="audiences">Audiences</a>
       <a href="#product" data-v="product">Product</a>
+      <a href="#web" data-v="web">Website (GA4)</a>
       <a href="#media" data-v="media">Media &amp; CRM results</a>
       <a href="#intel" data-v="intel">Market watch</a>
       <a href="#ask" data-v="ask">Ask</a>
@@ -144,6 +145,36 @@
       <p class="muted sm" id="pr-count"></p>
       <div class="scroll"><table class="tbl stack" id="pr-tbl"><thead><tr><th>Product</th><th>Brand</th><th>Axe / family</th><th class="n">Size</th><th class="n">Days</th><th class="n">Units</th><th class="n">Net €</th></tr></thead><tbody></tbody></table></div>
       <div class="pager"><button type="button" class="ghost" id="pr-prev">Previous</button><span id="pr-page"></span><button type="button" class="ghost" id="pr-next">Next</button></div>
+    </section>
+
+    <!-- WEB / GA4 -->
+    <section class="view" id="v-web" hidden>
+      <header class="head"><p class="kick" id="we-kick">Website · Google Analytics 4</p><h1 id="we-title">Loading the website figures…</h1><p class="lede" id="we-lede"></p></header>
+      <div class="live" id="we-live"><span class="pill off" id="we-state">Snapshot</span><span class="muted sm" id="we-fresh"></span><button type="button" class="ghost sm" id="we-refresh" hidden>Refresh from GA4</button></div>
+      <div class="figs" id="we-kpis"></div>
+      <figure class="chart">
+        <figcaption><b>Online revenue by day</b><span class="key"><i class="k-ty"></i>2026 <i class="k-ly"></i>same weekday 2025</span></figcaption>
+        <div class="fig tall" id="we-chart"></div>
+      </figure>
+      <div class="note" id="we-phase"></div>
+      <h2>Where the gap comes from</h2>
+      <p class="muted sm">Revenue change by channel against the same weekdays last year. Channels use your GA4 grouping "MFR Gpe Canaux - Macro".</p>
+      <div class="scroll"><table class="tbl stack" id="we-ch"><thead><tr><th>Channel</th><th class="n">Sessions</th><th class="n">vs LY</th><th class="n">Conversion</th><th class="n">LY</th><th class="n">Revenue</th><th class="n">vs LY</th><th class="n">€ gap</th></tr></thead><tbody></tbody></table></div>
+      <h2>Brands: what people look at online</h2>
+      <div class="filters"><div class="seg" id="we-bs" role="group" aria-label="Sort brands"><button type="button" data-s="v" aria-pressed="true">Most viewed</button><button type="button" data-s="gap" aria-pressed="false">Looked at, not bought</button><button type="button" data-s="drop" aria-pressed="false">Biggest drop in views</button></div></div>
+      <p class="muted sm" id="we-bnote"></p>
+      <div class="scroll box"><table class="tbl stack" id="we-br"><thead><tr><th>Brand</th><th class="n">Product views</th><th class="n">vs LY</th><th class="n">Units sold online</th><th class="n">Online revenue</th><th class="n">vs LY</th><th class="n">€ per 1,000 views</th></tr></thead><tbody></tbody></table></div>
+      <h2>CRM: what Insider claims and what GA4 sees</h2>
+      <p class="muted sm" id="we-crmnote"></p>
+      <div class="figs" id="we-crmkpis"></div>
+      <div class="scroll box"><table class="tbl stack" id="we-crm"><thead><tr><th>Campaign</th><th class="n">GA4 sessions</th><th class="n">GA4 orders</th><th class="n">GA4 revenue</th><th class="n">Insider revenue</th><th class="n">Insider ÷ GA4</th></tr></thead><tbody></tbody></table></div>
+      <div class="two">
+        <section><h2>Device and visitor</h2><div class="scroll"><table class="tbl" id="we-dev"><thead><tr><th>Who</th><th class="n">Sessions</th><th class="n">Add to cart</th><th class="n">Conversion</th><th class="n">Revenue</th></tr></thead><tbody></tbody></table></div></section>
+        <section><h2>Cities</h2><div class="scroll"><table class="tbl" id="we-city"><thead><tr><th>City</th><th class="n">Sessions</th><th class="n">Conversion</th><th class="n">Revenue</th></tr></thead><tbody></tbody></table></div></section>
+      </div>
+      <h2>2025 and 2026 by month</h2>
+      <div class="scroll"><table class="tbl" id="we-mo"><thead><tr><th>Month</th><th class="n">Sessions</th><th class="n">Users</th><th class="n">Orders</th><th class="n">Conversion</th><th class="n">Revenue</th><th class="n">Revenue vs LY</th></tr></thead><tbody></tbody></table></div>
+      <div class="note" id="we-track"></div>
     </section>
 
     <!-- MEDIA -->

@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import date
 
 from . import benchmark, control, kb, pipeline
 from .ingest import asw, crm, pbi
@@ -35,6 +36,8 @@ def main(argv=None):
     a.add_argument("--from", dest="d_from", help="only for exports without a send date per campaign"); a.add_argument("--to", dest="d_to"); a.add_argument("--channel", help="email, sms, whatsapp, journey... (default: from file name or a Channel column)")
     a = sp.add_parser("media-import", help="load Meta Ads / Google Ads / GA4 exports (csv or xlsx)"); a.add_argument("tenant"); a.add_argument("files", nargs="+")
     a.add_argument("--platform", choices=["meta", "google_ads", "ga4"], help="default: detected from the headers")
+    a = sp.add_parser("ga4-plan", help="print the Supermetrics GA4 queries for a season window"); a.add_argument("date_from"); a.add_argument("date_to"); a.add_argument("--channel-field", default="sessionDefaultChannelGrouping"); a.add_argument("--crm-source")
+    a = sp.add_parser("ga4-snapshot", help="build the app's web.json from saved Supermetrics GA4 replies"); a.add_argument("folder"); a.add_argument("date_from"); a.add_argument("date_to"); a.add_argument("--property", required=True); a.add_argument("--name", default=""); a.add_argument("--insider", help="media.json with Insider campaigns (crm) to join on name"); a.add_argument("--out", default="web/data/web.json")
     a = sp.add_parser("synthetic", help="generate a synthetic retailer's source files"); a.add_argument("out"); a.add_argument("--customers", type=int, default=3000); a.add_argument("--seed", type=int, default=1)
     x = ap.parse_args(argv)
     out = None
@@ -142,6 +145,18 @@ def main(argv=None):
     elif x.cmd == "synthetic":
         from .synthetic import generate
         out = generate(x.out, customers=x.customers, seed=x.seed)
+    elif x.cmd == "ga4-plan":
+        from .connectors.ga4_supermetrics import query_plan
+        out = query_plan(date.fromisoformat(x.date_from), date.fromisoformat(x.date_to), x.channel_field, x.crm_source)
+    elif x.cmd == "ga4-snapshot":
+        from pathlib import Path
+        from .connectors.ga4_supermetrics import build_snapshot, load_folder
+        ins = json.loads(Path(x.insider).read_text()).get("crm", []) if x.insider else []
+        W = build_snapshot(load_folder(Path(x.folder)), property_id=x.property, property_name=x.name,
+                           start=date.fromisoformat(x.date_from), end=date.fromisoformat(x.date_to), insider=ins)
+        Path(x.out).parent.mkdir(parents=True, exist_ok=True); Path(x.out).write_text(json.dumps(W, ensure_ascii=False, separators=(",", ":")))
+        out = {"out": x.out, "sections": [k for k in ("monthly", "daily", "channels", "devices", "cities", "brands", "campaigns") if k in W],
+               "campaigns_matched_to_insider": sum(1 for c in W.get("campaigns", []) if c["ins_rev"] is not None)}
     print(json.dumps(out, indent=2, default=str))
 
 
