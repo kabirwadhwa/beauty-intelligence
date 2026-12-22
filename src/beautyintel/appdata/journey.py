@@ -5,6 +5,8 @@ The season is the last quarter of the year before the latest till date. "Back" i
 day that is loaded, so a customer who bought in June counts as back."""
 from __future__ import annotations
 
+import datetime as dt
+
 from .weekly import ESHOP
 
 DIMS = ['persona', 'axe', 'brand', 'ch', 'seg', 'promo', 'gift', 'freq', 'val']
@@ -16,8 +18,8 @@ ORDER = {'freq': ['1 visit', '2 visits', '3+ visits'], 'val': ['Under â‚¬50', 'â
 
 def build(con) -> dict | None:
     y = con.execute("select year(as_of) - 1 from core.run_meta").fetchone()[0]
-    # last loaded day before the year turns: the season file can stop earlier than 31 December
-    d0, d1 = con.execute("select min(txn_date), max(txn_date) from core.transaction where txn_date between make_date(?::int, 10, 1) and make_date(?::int, 12, 27)", [y, y]).fetchone()
+    # to the end of the last ISO week of that year, or the last loaded day before it
+    d0, d1 = con.execute("select min(txn_date), max(txn_date) from core.transaction where txn_date between ? and ?", [dt.date(y, 10, 1), dt.date.fromisocalendar(y + 1, 1, 1) - dt.timedelta(days=1)]).fetchone()
     if d0 is None:
         return None
     b0, b1 = con.execute("select min(txn_date), max(txn_date) from core.transaction where txn_date > ?", [d1]).fetchone()

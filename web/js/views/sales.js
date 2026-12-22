@@ -38,17 +38,18 @@ function choose(i) {
 }
 const ref = () => V.cmp === 'ly' ? S.ly(V.week) : S.pw(V.week);
 function draw() {
-  const i = V.week, c = ref(), T = S.total(i), R = S.total(c), W = S.weeks[i], name = V.cmp === 'ly' ? 'last year' : c != null ? S.label(c) : 'the week before';
+  const i = V.week, c = ref(), [T, R] = S.pair(i, c), promo = S.promoOnly(i, c), W = S.weeks[i], name = V.cmp === 'ly' ? 'last year' : c != null ? S.label(c) : 'the week before';
   setCmp(V.cmp); $('#pu-cmp [data-v=ly]').disabled = S.ly(i) == null; $('#pu-cmp [data-v=pw]').disabled = S.pw(i) == null;
   $('#pu-week').textContent = `${S.label(i)} · ${range(W.d0, W.d1)}`;
   $('#pu-title').textContent = R ? `Stores ${pctS(pct(T.store, R.store))}, e-shop ${pctS(pct(T.eshop, R.eshop))}` : `${eurS(T.net)} of net sales`;
   $('#pu-lede').textContent = `Net of discounts and returns, VAT included${R ? `, against ${range(S.weeks[c].d0, S.weeks[c].d1)}` : ''}. The deeper the shade below, the bigger the week.`;
-  $('#pu-cmpnote').textContent = S.ly(i) == null ? 'The same week last year is not loaded.' : S.pw(i) == null ? 'The week before is not loaded.' : '';
+  $('#pu-cmpnote').textContent = [S.ly(i) == null ? 'The same week last year is not loaded.' : '', promo ? `Tickets with a promotion only, in both weeks: ${S.label(W.promo_only ? i : c)} ${S.year(W.promo_only ? i : c)} was extracted without the full-price tickets. All tickets in ${S.label(i)}: ${W.promo_only ? 'not known' : eurS(S.total(i).net)}.` : S.pw(i) == null ? 'The week before is not loaded.' : ''].filter(Boolean).join(' ');
   $('#pu-kpis').replaceChildren(
     kpi('Net sales', eurS(T.net), R && [chg(pct(T.net, R.net)), ' vs ', eurS(R.net)]), kpi('Stores', eurS(T.store), R && [chg(pct(T.store, R.store)), ` · ${T.stores} open, ${R.stores} then`]),
     kpi('E-shop', eurS(T.eshop), R && [chg(pct(T.eshop, R.eshop)), ' vs ', eurS(R.eshop)]), kpi('Tickets', nS(T.tickets), R && [chg(pct(T.tickets, R.tickets)), ' vs ', nS(R.tickets)]),
     kpi('Average basket', '€' + T.basket.toFixed(2), R && [chg(pct(T.basket, R.basket)), ' vs €' + R.basket.toFixed(2)]), kpi('Discount rate', share(T.depth, 1), R && `${(T.depth - R.depth > 0 ? '+' : '−') + Math.abs((T.depth - R.depth) * 100).toFixed(1)} pts`));
-  const rows = Array.from({ length: 7 }, (_, n) => { const d = addD(W.d0, n), l = c == null ? null : addD(S.weeks[c].d0, n), a = S.byDay[d], b = l && S.byDay[l]; return { x: `${wday(d)} ${+d.slice(8)}`, v: a?.net, ref: b?.net, tip: `${wday(d)} ${fdate(d)}: ${eur(a?.net)} · ${n0(a?.tickets)} tickets${b ? ` · ${name} ${eur(b.net)} (${pctS(pct(a?.net, b.net))})` : ''}` }; });
+  const day = (d) => { const r = S.byDay[d]; return r && promo ? { net: r.pnet, tickets: r.ptickets } : r; };
+  const rows = Array.from({ length: 7 }, (_, n) => { const d = addD(W.d0, n), l = c == null ? null : addD(S.weeks[c].d0, n), a = day(d), b = l && day(l); return { x: `${wday(d)} ${+d.slice(8)}`, v: a?.net, ref: b?.net, tip: `${wday(d)} ${fdate(d)}: ${eur(a?.net)} · ${n0(a?.tickets)} tickets${b ? ` · ${name} ${eur(b.net)} (${pctS(pct(a?.net, b.net))})` : ''}` }; });
   $('#pu-k1').textContent = S.label(i); $('#pu-k2w').hidden = !R; $('#pu-k2').textContent = V.cmp === 'ly' ? 'Same week last year' : S.label(c ?? 0);
   columns($('#pu-daily'), rows, { label: 'Net sales by day', values: true, allx: true });
   table();
@@ -74,7 +75,7 @@ function table() {
   if (q) rows = rows.filter((r) => (r.name + ' ' + (r.brand || '') + ' ' + (r.k ?? '')).toLowerCase().includes(q));
   const val = (r) => r[V.sort]; rows.sort((a, b) => { const x = val(a), y = val(b); return x == null ? 1 : y == null ? -1 : typeof x === 'string' ? x.localeCompare(y) * V.dir : (x - y) * V.dir; });
   V.list = { cols, rows };
-  const none = { promos: 'Promotion names come with the daily extracts, which start on 30 November 2026. Pick a later week.', products: 'No products for this week.' }[tab] || 'Nothing matches.';
+  const none = { promos: `Promotion names are loaded for ${Object.keys(S.promos).sort().join(', ')}. Pick one of these weeks.`, products: 'No products for this week.' }[tab] || 'Nothing matches.';
   $('#pu-count').textContent = rows.length ? `${nf.format(rows.length)} ${(rows.length === 1 ? { brand: 'brand', category: 'category', store: 'store', promos: 'promotion', products: 'product' } : { brand: 'brands', category: 'categories', store: 'stores', promos: 'promotions', products: 'products' })[tab]}` : none;
   $('#pu-tbl thead').replaceChildren(h('tr', {}, ...cols.map((x) => h('th', { class: x.n ? 'n' : null, 'aria-sort': V.sort === x.k ? (V.dir < 0 ? 'descending' : 'ascending') : null }, x.nosort ? x.l : h('button', { type: 'button', class: 'sort', onclick: () => { V.dir = V.sort === x.k ? -V.dir : x.n ? -1 : 1; V.sort = x.k; table(); } }, x.l)))));
   const can = !['promos', 'products'].includes(tab);
@@ -86,9 +87,10 @@ function table() {
 function detail(r) {
   const box = $('#pu-detail'); box.hidden = !r; if (!r) { box.replaceChildren(); return; }
   const tab = V.tab, net = S[tab].net[r.n], year = S.weeks.map((_, i) => i).filter((i) => S.year(i) === S.year(V.week)), sum = year.reduce((a, i) => a + (net[i] || 0), 0);
-  const both = year.filter((i) => S.ly(i) != null), a = both.reduce((x, i) => x + (net[i] || 0), 0), b = both.reduce((x, i) => x + (net[S.ly(i)] || 0), 0);
+  const both = year.filter((i) => S.ly(i) != null).map((i) => S.table(tab, i, S.ly(i)).find((x) => x.k === r.k)).filter(Boolean), a = both.reduce((x, y) => x + (y.net || 0), 0), b = both.reduce((x, y) => x + (y.ref || 0), 0);
+  const full = (i) => S.ly(i) != null && !S.promoOnly(i, S.ly(i));
   const chart = h('div', { class: 'fig' });
   box.replaceChildren(h('header', {}, h('h3', {}, NAME[tab](r.k)), h('button', { type: 'button', class: 'ghost sm', onclick: () => { V.key = null; table(); } }, 'Close')),
-    h('p', { class: 'say' }, `${eurS(sum)} in the ${year.length} complete weeks loaded this year.${b ? ` On the ${both.length} weeks that can be compared, ${pctS(pct(a, b))} on last year (${eurS(a)} against ${eurS(b)}).` : ''}`), chart);
-  columns(chart, S.weeks.map((w, i) => ({ x: S.label(i), v: net[i] || 0, ref: S.year(i) === S.year(V.week) && S.ly(i) != null ? net[S.ly(i)] : null, hot: i === V.week, tip: `${w.w}: ${eur(net[i] || 0)}${S.ly(i) != null ? ` · last year ${eur(net[S.ly(i)])}` : ''}` })), { label: 'Net sales by week', onpick: (_, i) => choose(i) });
+    h('p', { class: 'say' }, `${eurS(sum)} in the ${year.length} complete weeks loaded this year.${b ? ` On the ${both.length} weeks that can be compared, ${pctS(pct(a, b))} on last year (${eurS(a)} against ${eurS(b)}, promotion tickets only where last year’s week has no others).` : ''}`), chart);
+  columns(chart, S.weeks.map((w, i) => ({ x: S.label(i), v: net[i] || 0, ref: S.year(i) === S.year(V.week) && full(i) ? net[S.ly(i)] : null, hot: i === V.week, tip: `${w.w}: ${eur(net[i] || 0)}${full(i) ? ` · last year ${eur(net[S.ly(i)])}` : ''}` })), { label: 'Net sales by week', onpick: (_, i) => choose(i) });
 }

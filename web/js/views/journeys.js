@@ -80,7 +80,7 @@ function drawBrief() {
   $('#jx-brief').replaceChildren(...items.slice(0, 3).map(([t, e, mv, f]) => { const b = h('button', { type: 'button', class: 'bi' }, h('b', {}, t), h('span', {}, e), h('em', {}, mv)); b.addEventListener('click', () => { JX.f = { ...f }; drawJourneys(); $('#jx-flow').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth', block: 'center' }); }); return b; }));
   const w = JX.d.window;
   $('#jx-title').textContent = `${conc.k} carry Christmas; ${risk.k.toLowerCase()} are the money still on the table`;
-  $('#jx-lede').textContent = `${nf.format(A.n)} card holders who shopped between ${fdate(w.base_from)} and ${fdateY(w.base_to)}, followed to ${fdateY(w.back_to)}. “Back” means at least one more purchase since ${fdateY(w.back_from)}; 7–29 November is not loaded, so a few who only came then count as absent.`;
+  $('#jx-lede').textContent = `${nf.format(A.n)} card holders who shopped between ${fdate(w.base_from)} and ${fdateY(w.base_to)}, followed to ${fdateY(w.back_to)}. “Back” means at least one more purchase since ${fdateY(w.back_from)}.`;
 }
 function drawJourneys() {
   const rows = JX.d.rows.filter(jmatch), S = stats(rows); JX.rows = rows; JX.S = S;

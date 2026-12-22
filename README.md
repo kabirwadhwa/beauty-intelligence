@@ -7,7 +7,7 @@ cross-retailer benchmarks sit on top.
 
 | Layer | Status | Where |
 |---|---|---|
-| Purchase (till extracts) | Live: back-office CSV + daily xlsx | `src/beautyintel/ingest/asw.py`, `pbi.py` |
+| Purchase (till extracts) | Live: back-office CSV + daily xlsx (any size, over several sheets). Weeks extracted with promotion tickets only are compared like for like | `src/beautyintel/ingest/asw.py`, `pbi.py` |
 | CRM | Live: customer CSV (Insider format, mappable). Insider push built, awaiting key | `ingest/crm.py`, `connectors/insider.py` |
 | Product | Live from till designations; Beauty PIM feed to connect | `sql/canonical.sql` (`core.variant`) |
 | Decisions | Second visit, Christmas comeback, replenish, win back; ranked by expected sales over the whole purchase history, 10% holdout | `sql/decisions.sql` |

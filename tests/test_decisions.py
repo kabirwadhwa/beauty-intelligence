@@ -81,3 +81,32 @@ def test_a_frequent_client_is_not_staff(env, recs):
 
 def test_overlapping_extracts_count_once(recs):
     assert recs["_last_day_net"] == 200
+
+
+def test_weeks_with_promotion_tickets_only_are_compared_like_for_like():
+    """Last year holds only promotion tickets, this year all of them: the comparison must use this year's promotion tickets."""
+    import datetime as dt
+    import duckdb
+    from beautyintel.appdata import weekly
+    from beautyintel.quality import promo_only_weeks, runs
+    con = duckdb.connect(); con.execute("create schema core; create schema raw")
+    con.execute("create table core.store as select 1 store_code, 'store' channel union all select 1050, 'e-shop'")
+    con.execute("create table core.transaction(ticket_id int, txn_date date, store_code int, card_pid varchar, gross double, discount double, net double, has_promo bool)")
+    con.execute("""create table core.transaction_line(ticket_id int, txn_date date, store_code int, retek_id int, brand varchar, axe varchar, qty int, amount_ttc double, line_type varchar, is_merch bool, src varchar)""")
+    con.execute("create table core.variant as select 1 retek_id, 'CREAM' designation, 'B' brand")
+    con.execute("create table raw.pbi_line(ticket_id int, retek_id int, promo_id int, promo_desc varchar, promo_flag int, amount_ttc double)")
+    t = 0
+    for start, plain in ((dt.date(2025, 11, 3), 0), (dt.date(2026, 11, 2), 2)):
+        for d in range(7):
+            for k in range(8 + plain):
+                t += 1; promo = k < 8; day = start + dt.timedelta(days=d)
+                con.execute("insert into core.transaction values (?,?,1,null,100,?,?,?)", [t, day, -20 if promo else 0, 80 if promo else 100, promo])
+                con.execute("insert into core.transaction_line values (?,?,1,1,'B','SOIN',1,100,'sale',true,'asw:x')", [t, day])
+                if promo:
+                    con.execute("insert into core.transaction_line values (?,?,1,1,'B','SOIN',1,-20,'discount',true,'asw:x')", [t, day])
+    assert promo_only_weeks(con) == {"2025-W45"}
+    W = weekly.weeks(con)
+    assert [w["promo_only"] for w in W["weeks"]] == [True, False] and W["like"]["weeks"] == ["2025-W45", "2026-W45"]
+    assert W["channel"]["net"] == [[4480, 5880]]                       # all tickets: looks like +31%
+    assert W["like"]["channel"]["net"] == W["like"]["brand"]["net"] == [[4480, 4480]]   # like for like: flat
+    assert runs(["a", "b", "d"], ["a", "b", "c", "d"]) == "a to b and d"

@@ -9,6 +9,7 @@ when a source is missing, so the app keeps its previous file. Aggregates only.""
 from __future__ import annotations
 
 import collections
+import datetime as dt
 import json
 import re
 from pathlib import Path
@@ -25,7 +26,8 @@ def build(con, out: Path, excluded: tuple[int, ...] = ()) -> dict | None:
     q = lambda s: con.execute(s).fetchall()
     as_of = q("select as_of from core.run_meta")[0][0]
     ly, year = as_of.year - 1, str(as_of.year)
-    d0, d1 = q(f"select min(txn_date), max(txn_date) from core.transaction where txn_date between '{ly}-10-01' and '{ly}-12-27'")[0]
+    season_end = dt.date.fromisocalendar(as_of.year, 1, 1) - dt.timedelta(days=1)   # the last ISO week of last year is complete
+    d0, d1 = q(f"select min(txn_date), max(txn_date) from core.transaction where txn_date between '{ly}-10-01' and '{season_end}'")[0]
     if d0 is None:
         return None
     y0, y1 = q(f"select min(txn_date), max(txn_date) from core.transaction where txn_date > '{d1}' and txn_date < '{year}-11-30'")[0]
@@ -34,7 +36,8 @@ def build(con, out: Path, excluded: tuple[int, ...] = ()) -> dict | None:
         return None
     con.execute("create or replace temp table loaded as select distinct txn_date d from core.transaction")
     con.execute(f"create or replace temp table pace_days as select d from loaded where d > '{y1}' and d - 364 in (from loaded)")
-    con.execute(f"create or replace temp table oct_days as select d from loaded where d between '{year}-10-05' and '{y1}' and d - 364 in (from loaded)")
+    con.execute(f"create or replace temp table oct_days as select d from loaded where d between '{year}-10-05' and least(date '{y1}', date '{year}-10-31') and d - 364 in (from loaded)")
+    con.execute(f"create or replace temp table nov_days as select d from loaded where d between '{year}-11-01' and '{y1}' and d - 364 in (from loaded)")
     p0, p1 = q("select min(d), max(d) from pace_days")[0]
     # gift cards are not merchandise: the tenant's excluded brands
     con.execute("create or replace temp table gift_card_brand as select unnest(?::int[]) brand_code", [list(excluded)])
@@ -42,7 +45,7 @@ def build(con, out: Path, excluded: tuple[int, ...] = ()) -> dict | None:
         diffusion diff, axe, famille fam, qty, amount_ttc amt, promo_flag flag, coalesce(brand_code in (from gift_card_brand), false) gift_card from core.transaction_line""")
     con.execute("""create or replace temp table T as select ticket, any_value(d) d, any_value(store) store, any_value(card) card,
         sum(amt) filter (where not gift_card) net, sum(amt) filter (where not gift_card and flag = 0 and amt > 0) gross, sum(amt) filter (where not gift_card and flag = -1) disc,
-        bool_or(diff = 'PRESTATIONS INSTITUT' and amt > 0) inst, count(*) filter (where flag = 0 and qty > 0 and amt > 0 and not gift_card) items from L group by ticket""")
+        bool_or(flag = -1) promo, bool_or(diff = 'PRESTATIONS INSTITUT' and amt > 0) inst, count(*) filter (where flag = 0 and qty > 0 and amt > 0 and not gift_card) items from L group by ticket""")
 
     # ---- 4. customer tables ----
     con.execute(f"""create or replace temp table staff as select card from T where card is not null and items>0 and d between '{y0}' and '{y1}' group by 1 having count(*)>=45""")
@@ -90,10 +93,15 @@ def build(con, out: Path, excluded: tuple[int, ...] = ()) -> dict | None:
     O['ret_value']=q(f"select avg(y_net) from C where q4_t>0 and y_t>0")[0][0]
     # Dec pacing by channel and daily
     O['pace']=[dict(p=p,ch='E-shop' if e else 'Stores',t=t,net=nt,gross=g,disc=d) for p,e,t,nt,g,d in q(f"""select case when d > '{d1}' then 'ty' else 'ly' end, store in {ESHOP}, count(*), sum(net), sum(gross), sum(disc)
-      from T where items>0 and (d in (from pace_days) or d + 364 in (from pace_days)) group by all order by all""")]
-    O['pace_daily']=[dict(i=i,ty=a,ly=b) for i,a,b in q(f"""with x as (select case when d > '{d1}' then d - date '{p0}' else d + 364 - date '{p0}' end i, d > '{d1}' ty, sum(net) n from T where items>0 and (d in (from pace_days) or d + 364 in (from pace_days)) group by all)
+      from T where (d in (from pace_days) or d + 364 in (from pace_days)) group by all order by all""")]
+    O['pace_daily']=[dict(i=i,ty=a,ly=b) for i,a,b in q(f"""with x as (select case when d > '{d1}' then d - date '{p0}' else d + 364 - date '{p0}' end i, d > '{d1}' ty, sum(net) n from T where (d in (from pace_days) or d + 364 in (from pace_days)) group by all)
       select i, sum(n) filter (where ty), sum(n) filter (where not ty) from x group by 1 order by 1""")]
-    O['pace_oct']=[dict(p=p,ch='E-shop' if e else 'Stores',net=nt) for p,e,nt in q(f"""select case when d > '{d1}' then 'ty' else 'ly' end, store in {ESHOP}, sum(net) from T where items>0 and (d in (from oct_days) or d + 364 in (from oct_days)) group by all order by all""")]
+    # last year's tills hold only tickets with a promotion before December, so these two compare promotion tickets on both sides
+    for name in ('oct', 'nov'):
+        O['pace_' + name]=[dict(p=p,ch='E-shop' if e else 'Stores',net=nt) for p,e,nt in q(f"""select case when d > '{d1}' then 'ty' else 'ly' end, store in {ESHOP}, sum(net) from T where promo and (d in (from {name}_days) or d + 364 in (from {name}_days)) group by all order by all""")]
+    # how much a promotion-tickets comparison differs from the full one, on the days where both are possible
+    O['promo_basis']=dict(zip(['all','promo'], q("""select sum(net) filter (where d in (from pace_days)) / sum(net) filter (where d + 364 in (from pace_days)) - 1,
+      sum(net) filter (where promo and d in (from pace_days)) / sum(net) filter (where promo and d + 364 in (from pace_days)) - 1 from T""")[0]))
     # customer structure 2026
     O['days']=[dict(k=k,n=a,net=b) for k,a,b in q(f"select least(y_days,5), count(*), sum(y_net) from C where y_t>0 group by 1 order by 1")]
     O['conc']=dict(zip(['p1','p5','p10','p20','bottom50','n','net'], q(f"""with r as (select y_net, ntile(100) over (order by y_net desc) p from C where y_t>0 and y_net>0) select sum(y_net) filter (where p<=1)/sum(y_net), sum(y_net) filter (where p<=5)/sum(y_net), sum(y_net) filter (where p<=10)/sum(y_net), sum(y_net) filter (where p<=20)/sum(y_net), sum(y_net) filter (where p>50)/sum(y_net), count(*), sum(y_net) from r""")[0]))
@@ -143,5 +151,5 @@ def build(con, out: Path, excluded: tuple[int, ...] = ()) -> dict | None:
       ch=[dict(ch=c['ch'],rev=c['rev'],rev_ly=c['rev_ly'],s=c['s'],s_ly=c['s_ly']) for c in w['channels']])
 
     O['as_of'] = str(as_of)
-    O['window'] = dict(season_from=str(d0), season_to=str(d1), year_from=str(y0), year_to=str(y1), pace_from=str(p0), pace_to=str(p1), quiet_since=quiet)
+    O['window'] = dict(new_from=str(y0 + dt.timedelta(days=7)), new_to=str(y1 - dt.timedelta(days=182)), season_from=str(d0), season_to=str(d1), year_from=str(y0), year_to=str(y1), pace_from=str(p0), pace_to=str(p1), quiet_since=quiet)
     return O

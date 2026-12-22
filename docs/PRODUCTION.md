@@ -16,7 +16,7 @@
 1. Google Cloud account with billing, EU region (or AWS/Azure equivalent).
 2. A domain name.
 3. Company / legal entity and the DPA template; Marionnaud's written approval on file.
-4. Data: the missing till periods (15–28 December 2025, 7–29 November 2026, and 2025 before 6 October); then a weekly drop (SFTP or shared folder).
+4. Data: complete tills for 6 October to 30 November 2025 and 1 January to mid-March 2026 (those files hold only tickets with a promotion), and 2025 before 6 October; then a weekly drop (SFTP or shared folder).
 5. Insider API credentials (user data upsert + export).
 6. Marionnaud's Meta Ads, Google Ads and GA4 through direct API access, or manual exports as now.
 7. Beauty PIM export with usage days per product.

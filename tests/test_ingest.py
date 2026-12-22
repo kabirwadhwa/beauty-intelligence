@@ -50,3 +50,33 @@ def test_reload_is_idempotent(env):
     asw.load(con, src / "Detail.csv", src / "Rapport IT.csv", "syn")
     assert con.execute("select count(*) from raw.asw_detail").fetchone()[0] == before
     con.close()
+
+
+def _daily_workbook(path, sheets):
+    import openpyxl
+    from beautyintel.ingest.pbi import COLS
+    wb = openpyxl.Workbook(); wb.remove(wb.active)
+    for i, rows in enumerate(sheets):
+        ws = wb.create_sheet(f"Part {i + 1}")
+        for r in ([COLS] if i == 0 else []) + rows:
+            ws.append(r)
+    wb.create_sheet("Notes").append(["Made for a test"])
+    wb.save(path)
+
+
+def test_daily_extract_over_several_sheets_is_the_same_by_both_readers(env, tmp_path, monkeypatch):
+    from beautyintel.ingest import pbi
+    from beautyintel.tenancy import connect
+    line = lambda t, amt, card="9990000000001", lib="CRÈME & CO 50ML": [t, card, 2000, 10, lib, "BRAND", "SOIN", "SOIN VISAGE", 1, amt, 0, "SELECTIF", 46000, 7, "OFFRE", 12]
+    f = tmp_path / "daily.xlsx"
+    _daily_workbook(f, [[line(910000001, 10.5), line(910000002, 20, None)], [line(910000003, 30), ["Total", *[None] * 8, 60.5, *[None] * 6]]])
+    con = connect("ret_c", with_pid=True); got = []
+    try:
+        for limit in (10 ** 12, 0):
+            monkeypatch.setattr(pbi, "STREAM_ABOVE", limit)
+            assert pbi.load(con, f, "two-readers")["ignored_sheets"] == ["Notes"]
+            got.append(con.execute("select * from raw.pbi_line where batch = 'two-readers' order by ticket_id").fetchall())
+    finally:
+        con.execute("delete from raw.pbi_line where batch = 'two-readers'"); con.execute("delete from ops.load_log where batch = 'two-readers'"); con.close()
+    assert got[0] == got[1] and len(got[0]) == 3
+    assert [r[6] for r in got[0]] == [10.5, 20, 30] and got[0][1][2] is None and got[0][0][11] == "CRÈME & CO 50ML"

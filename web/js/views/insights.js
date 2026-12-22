@@ -29,7 +29,7 @@ export async function init() {
   const pc = (p, ch) => I.pace.find((r) => r.p === p && r.ch === ch);
   const tyN = I.pace.filter((r) => r.p === 'ty').reduce((a, r) => a + r.net, 0), lyN = I.pace.filter((r) => r.p === 'ly').reduce((a, r) => a + r.net, 0);
   const st = (p) => pct(pc('ty', p).net, pc('ly', p).net), dr = (p, ch) => -pc(p, ch).disc / pc(p, ch).gross;
-  const oc = (p, ch) => I.pace_oct.find((r) => r.p === p && r.ch === ch).net;
+  const mo = (rows) => (ch) => { const f = (p) => rows.filter((r) => r.p === p && (!ch || r.ch === ch)).reduce((a, r) => a + r.net, 0); return pct(f('ty'), f('ly')); }, oct = mo(I.pace_oct), nov = mo(I.pace_nov);
   const om = Object.fromEntries(I.omni.map((r) => [r.g, r])), both = om['Store + e-shop'], so = om['Store only'];
   const inst = I.inst.find((r) => r.i), noinst = I.inst.find((r) => !r.i), fi = I.first_inst.find((r) => r.i);
   const qv = I.quiet.find((r) => r.t === 'Privilege VIP'), qd = I.quiet.find((r) => r.t === 'Privilege Diamond');
@@ -61,11 +61,11 @@ export async function init() {
   // 1 second visit
   const f1 = fig();
   L.append(insBlock(1, 'second', `Two in three new customers never make a second visit, and the first two weeks decide the most`,
-    [`Of ${nS(nc.n)} customers whose first 2026 ticket fell between January and early May (and who had not bought in Q4 2025), ${P0(r30)} were back within 30 days, ${P0(r90)} within 90 and ${P0(r180)} within 180. The first two weeks bring back as many customers as the following four; after that, returns trickle in at a slowly falling rate.`,
+    [`Of ${nS(nc.n)} customers whose first 2026 ticket fell between ${fdate(w.new_from)} and ${fdate(w.new_to)} (and who had not bought in Q4 2025), ${P0(r30)} were back within 30 days, ${P0(r90)} within 90 and ${P0(r180)} within 180. The first two weeks bring back as many customers as the following four; after that, returns trickle in at a slowly falling rate.`,
      `It matters because the second visit is where value comes from. Single-day customers are ${P0(one.n / allN)} of the base but ${P0(one.net / allV)} of sales. Customers who did come back spent ${eur(I.rep_value.after)} more in the year on top of a ${eur(I.rep_value.first)} first ticket.`],
     [kpi('Back in 30 days', P0(r30)), kpi('Back in 180 days', P0(r180), null, 'act'), kpi('Spent after visit one', eur(I.rep_value.after), 'by those who returned')],
     'A day-3 to day-30 sequence for every first-time customer (thank-you from their store, sample of a second category, a reason to come back within the month) with a 10% holdout to prove it. The Second visit list in Audiences holds the customers to start with.',
-    ['Till 2026', 'Till Q4 2025'], 'New = no ticket in Q4 2025 and first 2026 ticket 5 Jan–8 May, so every customer has 180 days of history. Some may have bought before October 2025.',
+    ['Till 2026', 'Till Q4 2025'], `New = no ticket in Q4 2025 and first 2026 ticket ${range(w.new_from, w.new_to)}, so every customer has 180 days of history. Some may have bought before October 2025.`,
     h('figure', { class: 'chart' }, h('figcaption', {}, h('b', {}, 'Share of new customers back, by days since first visit')), f1)));
   curve(f1, nc.pts, { yfmt: P0, say: (p) => `Day ${p[0]}: ${P1(p[1])} are back`, ymax: .4, xticks: [[0, 'Day 0'], [42, '42'], [91, '91'], [140, '140'], [182, '182']], marks: [[28, P0(r30) + ' by day 30'], [91, P0(r90) + ' by day 90']], label: 'Cumulative share of new customers who returned' });
 
@@ -74,19 +74,21 @@ export async function init() {
   const c2 = h('div', {}, h('h4', {}, `Bought again in 2026 (to ${fdate(w.year_to)}), by how they shopped at Christmas 2025`), hb(rows2, P0, (r) => r.v < .45));
   L.append(insBlock(2, 'christmas', `Half of last Christmas’s ${nS(q4.n)} shoppers did not come back in 2026, and gift buyers are the leakiest`,
     [`Between ${fdate(w.season_from)} and ${fdateY(w.season_to)}, ${n0(q4.n)} card holders spent ${eurM(q4.net)}. By ${fdateY(w.year_to)} only ${P0(q4.back / q4.n)} had bought again. The split is stark: ${P0(g['3+ visits'].r)} of those who came three times returned, against ${P0(g['1 visit'].r)} of one-visit shoppers, and just ${P0(g['Gift sets, 1 visit'].r)} of one-visit gift-set buyers.`,
-     `${nS(I.q4_onevisit_gone.n)} single-visit Christmas shoppers, worth ${eurM(I.q4_onevisit_gone.net)} last December, had not been seen by then. E-shop-only shoppers returned at ${P0(g['E-shop only'].r)}, store-only at ${P0(g['Store only'].r)}, and those who used both at ${P0(g['Store + e-shop'].r)}.`],
+     `${nS(I.q4_onevisit_gone.n)} single-visit Christmas shoppers, worth ${eurM(I.q4_onevisit_gone.net)} last season, had not been seen by then. E-shop-only shoppers returned at ${P0(g['E-shop only'].r)}, store-only at ${P0(g['Store only'].r)}, and those who used both at ${P0(g['Store + e-shop'].r)}.`],
     null,
     'Treat this December’s gift buyers as a new cohort from day one: capture who they are buying for, hand them an own-use reason to come back in January (sample, spa voucher, double points on a first self-purchase), and get a second December visit from anyone with only one so far.',
     ['Till Q4 2025', 'Till 2026', 'Product catalogue'], `Gift sets = any “coffret” line in the Christmas basket. Returns are measured to ${fdateY(w.year_to)}, before this year’s Christmas season.`, c2));
 
   // 3 christmas 2026 pacing
+  const SW = await sales(), lw = SW.last, [LT, LR] = SW.pair(lw, SW.ly(lw)), ls = LR && pct(LT.store, LR.store), le = LR && pct(LT.eshop, LR.eshop);
+  const turn = LR ? ` In the latest week (${range(SW.weeks[lw].d0, SW.weeks[lw].d1)}) stores were ${pctS(ls)} and the e-shop ${pctS(le)}${ls < le && st('Stores') > st('E-shop') ? ', so stores are now the bigger worry' : ''}.` : '';
   const f3 = fig('tall');
   L.append(insBlock(3, 'pace', `Christmas 2026 is ${signed(pct(tyN, lyN))} so far, and online is falling fastest`,
-    [`From ${fdate(w.pace_from)} to ${fdate(w.pace_to)}, net sales were ${eurM(tyN)} against ${eurM(lyN)} on the same weekdays last year. Stores are ${pctS(st('Stores'))}; the e-shop is ${pctS(st('E-shop'))} (${eurS(pc('ty', 'E-shop').net - pc('ly', 'E-shop').net)} in two weeks). In October the e-shop was only ${pctS(pct(oc('ty', 'E-shop'), oc('ly', 'E-shop')))}, so online has slipped further into peak. The week of 14 December cannot be compared yet: last year’s tills for 15–28 December are not loaded.`,
+    [`From ${fdate(w.pace_from)} to ${fdate(w.pace_to)}, net sales were ${eurM(tyN)} against ${eurM(lyN)} on the same weekdays last year. Stores are ${pctS(st('Stores'))}; the e-shop is ${pctS(st('E-shop'))} (${eurS(pc('ty', 'E-shop').net - pc('ly', 'E-shop').net)}).${turn} Before that, counting tickets with a promotion only, October was ${pctS(oct())} (e-shop ${pctS(oct('E-shop'))}) and November ${pctS(nov())} (e-shop ${pctS(nov('E-shop'))}).`,
      `GA4, a completely separate source, tells the same story: online revenue ${pctS(pct(ga.rev, ga.rev_ly))} from 1 November, with sessions ${pctS(pct(ga.s, ga.s_ly))}. Direct traffic revenue is ${pctS(pct(gach.Direct.rev, gach.Direct.rev_ly))} and organic search ${pctS(pct(gach['Organic Search'].rev, gach['Organic Search'].rev_ly))}, while paid search is flat. Discounts are shallower than last year (stores ${P0(dr('ty', 'Stores'))} of gross vs ${P0(dr('ly', 'Stores'))}, e-shop ${P0(dr('ty', 'E-shop'))} vs ${P0(dr('ly', 'E-shop'))}), which protects margin but costs volume online, where shoppers compare.`],
     [kpi('Stores', pctS(st('Stores')), eurS(pc('ty', 'Stores').net)), kpi('E-shop (till)', pctS(st('E-shop')), eurS(pc('ty', 'E-shop').net), 'act'), kpi('Online (GA4)', pctS(pct(ga.rev, ga.rev_ly)), 'since 1 Nov')],
-    'Put the remaining effort online: re-target this year’s e-shop browsers and last year’s e-shop-only gift buyers (they are the least loyal group in finding 2), and check that the shallower online discount is a choice, not an accident of the offer calendar.',
-    ['Power BI daily extracts', 'Till Q4 2025', 'GA4'], `Same weekdays, ${range(w.pace_from, w.pace_to)} against ${range(addD(w.pace_from, -364), addD(w.pace_to, -364))}. Net, VAT included, after discounts and returns, gift cards excluded. The two years come from two different till extracts.`,
+    (LR && ls < le ? 'Work on both. In stores, find out what changed in the latest week. Online, re-target' : 'Put the remaining effort online: re-target') + ' this year’s e-shop browsers and last year’s e-shop-only gift buyers (they are the least loyal group in finding 2), and check that the shallower online discount is a choice, not an accident of the offer calendar.',
+    ['Till 2026', 'Till December 2025', 'GA4'], `Same weekdays, ${range(w.pace_from, w.pace_to)} against ${range(addD(w.pace_from, -364), addD(w.pace_to, -364))}. Net, VAT included, after discounts and returns, gift cards excluded. Both years come from complete daily extracts; loyalty cashback is counted as a payment. October and November 2025 exist only without their full-price tickets, so those two months compare promotion tickets on both sides. In December the same method gives ${pctS(I.promo_basis.promo * 100)} instead of ${pctS(I.promo_basis.all * 100)}, so it reads slightly too low.`,
     h('figure', { class: 'chart' }, h('figcaption', {}, h('b', {}, 'Net sales by day'), h('span', { class: 'key' }, h('span', {}, h('i', { class: 'k-ty' }), '2026'), h('span', {}, h('i', { class: 'k-ly' }), 'Same weekday 2025'))), f3)));
   columns(f3, I.pace_daily.map((r) => { const d = addD(w.pace_from, r.i); return { x: `${wday(d)} ${+d.slice(8)}`, v: r.ty, ref: r.ly, tip: `${wday(d)} ${fdate(d)}: ${eur(r.ty)} · last year ${eur(r.ly)} (${pctS(pct(r.ty, r.ly))})` }; }), { gap: 44, label: 'Daily net sales, December 2026 against 2025' });
 
@@ -174,7 +176,7 @@ export async function init() {
     ['Till 2026', 'Customer file', 'Insider profile export', 'Loyalty tiers'], `Staff and professional cards (${n0(I.staff)} cards with 45 or more tickets in 2026) are excluded throughout.`, null));
 
   $('#in-method').replaceChildren(...[
-    ['Tills', `Back-office extracts for ${range(w.year_from, w.year_to)} and ${range(w.season_from, w.season_to)}, plus daily extracts to ${fdateY(I.as_of)}. Full-year findings stop at ${fdateY(w.year_to)}; 7–29 November is not in any file.`],
+    ['Tills', `Back-office extracts from ${fdateY(w.season_from)} to 6 Nov 2026, daily extracts for December 2025 and from 7 Nov 2026 to ${fdateY(I.as_of)}. Full-year findings stop at ${fdateY(w.year_to)}. The files for 6 October to 30 November 2025 and January to mid-March 2026 hold only tickets with a promotion (they miss about one ticket in seven, mostly small ones).`],
     ['Sales measure', 'Net TTC after discounts and returns, gift cards excluded. Card tickets only for customer analyses; staff and professional cards (45+ tickets) removed.'],
     ['Customers', `Card number joins the tills to the customer file (RFM, preferred store, 7 Dec), the Insider profile export with loyalty tier (16 Dec) and the all-cards export (17 Dec). Cards are processed inside the warehouse; only aggregates leave it.`],
     ['CRM and web', 'Insider panel exports (email comparison, SMS and WhatsApp analytics, to 14 Dec) and GA4 through Supermetrics (1 Nov–18 Dec vs same weekdays 2025).'],
@@ -191,6 +193,6 @@ async function online() {
 }
 /** One line on the latest week, linking to the briefing. */
 async function weekStrip() {
-  const S = await sales(), i = S.last, T = S.total(i), c = S.ly(i) ?? S.pw(i), R = S.total(c), el = $('#in-week');
+  const S = await sales(), i = S.last, c = S.ly(i) ?? S.pw(i), [T, R] = S.pair(i, c), el = $('#in-week');
   el.replaceChildren(h('b', {}, `Week of ${fdate(S.weeks[i].d0)}`), h('span', {}, `${eurS(T.net)} net sales`), R && h('span', {}, chg(pct(T.net, R.net)), S.ly(i) != null ? ' on last year' : ' on the week before'), h('em', {}, 'Read this week')); el.hidden = false;
 }

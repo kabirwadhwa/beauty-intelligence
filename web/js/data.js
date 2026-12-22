@@ -20,20 +20,28 @@ export const ads = () => J('ads').catch(() => null);
 export const sales = memo(async () => {
   const D = await J('weeks'), W = D.weeks, pos = Object.fromEntries(W.map((w, i) => [w.w, i]));
   const at = (dim, key, measure, i) => i == null ? null : D[dim][measure][D[dim].keys.indexOf(key)]?.[i] ?? null;
+  const lat = Object.fromEntries(D.like.weeks.map((w, n) => [pos[w], n]));   // weeks that also have figures for promotion tickets only
   const S = {
     ...D, pos, last: W.length - 1,
     label: (i) => W[i].w.slice(5).replace('W0', 'W'), year: (i) => W[i].w.slice(0, 4),
     ly: (i) => pos[(+W[i].w.slice(0, 4) - 1) + W[i].w.slice(4)] ?? null,
     pw: (i) => i > 0 && Date.parse(W[i].d0) - Date.parse(W[i - 1].d1) === 864e5 ? i - 1 : null,
     at,
-    total(i) {
+    /** Some weeks hold only tickets with a promotion. Comparing with one uses the promotion tickets of both weeks. */
+    promoOnly: (i, c) => c != null && !!(W[i].promo_only || W[c].promo_only),
+    pair: (i, c) => { const p = S.promoOnly(i, c); return [S.total(i, p), S.total(c, p)]; },
+    total(i, promo) {
       if (i == null) return null;
-      const t = {}; for (const m of ['net', 'gross', 'disc', 'tickets', 'card', 'stores']) t[m] = D.channel.keys.reduce((a, k) => a + (at('channel', k, m, i) || 0), 0);
-      t.stores = at('channel', 'Stores', 'stores', i); t.basket = t.net / t.tickets; t.depth = -t.disc / t.gross;
-      t.store = at('channel', 'Stores', 'net', i); t.eshop = at('channel', 'E-shop', 'net', i); return t;
+      const src = promo ? D.like : D, j = promo ? lat[i] : i, at = (dim, key, measure) => src[dim][measure][src[dim].keys.indexOf(key)]?.[j] ?? null;
+      const t = {}; for (const m of ['net', 'gross', 'disc', 'tickets', 'card', 'stores']) t[m] = D.channel.keys.reduce((a, k) => a + (at('channel', k, m) || 0), 0);
+      t.stores = at('channel', 'Stores', 'stores'); t.basket = t.net / t.tickets; t.depth = -t.disc / t.gross;
+      t.store = at('channel', 'Stores', 'net'); t.eshop = at('channel', 'E-shop', 'net'); return t;
     },
     /** One line per brand, category or store: this week, the compared week and the change. */
-    table: (dim, i, c) => D[dim].keys.map((k, n) => ({ k, net: D[dim].net[n][i], ref: c == null ? null : D[dim].net[n][c], n, gross: D[dim].gross?.[n][i], disc: D[dim].disc?.[n][i], tickets: D[dim].tickets?.[n][i], eshop: D[dim].eshop?.[n][i] })).filter((r) => r.net || r.ref),
+    table: (dim, i, c) => {
+      const p = S.promoOnly(i, c), X = (p ? D.like : D)[dim], a = p ? lat[i] : i, b = p ? lat[c] : c, row = p ? Object.fromEntries(X.keys.map((k, n) => [k, n])) : null;
+      return D[dim].keys.map((k, n) => { const m = p ? row[k] ?? -1 : n, v = (f, j) => X[f]?.[m]?.[j]; return { k, net: v('net', a) ?? null, ref: c == null ? null : v('net', b) ?? null, n, gross: v('gross', a), disc: v('disc', a), tickets: v('tickets', a), eshop: v('eshop', a) }; }).filter((r) => r.net || r.ref);
+    },
     days: D.daily.rows.map((r) => Object.fromEntries(D.daily.cols.map((c, n) => [c, r[n]]))),
   };
   S.byDay = Object.fromEntries(S.days.map((r) => [r.d, r]));

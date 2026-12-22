@@ -12,12 +12,12 @@ export function moved(rows, name, n) {
 }
 export async function init() {
   const [S, ov, cube] = await Promise.all([sales(), overview(), audienceCube()]);
-  const i = S.last, ly = S.ly(i), pw = S.pw(i), c = ly ?? pw, T = S.total(i), R = S.total(c), W = S.weeks[i];
+  const i = S.last, ly = S.ly(i), pw = S.pw(i), c = ly ?? pw, [T, R] = S.pair(i, c), W = S.weeks[i];
   const year = S.weeks.map((w, n) => n).filter((n) => S.year(n) === S.year(i)), place = rank(1 + year.filter((n) => S.total(n).net > T.net).length);
   const vs = ly != null ? 'last year' : pw != null ? S.label(pw) : null, d = R && pct(T.net, R.net);
   $('#ov-week').textContent = `${S.label(i)} · ${range(W.d0, W.d1)}`;
   $('#ov-title').textContent = place && ly == null ? `${eurS(T.net)}: the ${place} week loaded this year` : R ? `Sales ${d < 0 ? 'down' : 'up'} ${Math.abs(d).toFixed(1)}% on ${vs}` : `${eurS(T.net)} of sales`;
-  const recent = year.filter((n) => n < i && n >= i - 4 && S.ly(n) != null).map((n) => [n, pct(S.total(n).net, S.total(S.ly(n)).net), pct(S.total(n).eshop, S.total(S.ly(n)).eshop)]).slice(-2);
+  const recent = year.filter((n) => n < i && n >= i - 4 && S.ly(n) != null).map((n) => { const [a, b] = S.pair(n, S.ly(n)); return [n, pct(a.net, b.net), pct(a.eshop, b.eshop)]; }).slice(-2);
   const L = [];
   if (R) L.push(`${pctS(d)} on ${vs}, with ${nS(T.tickets)} tickets (${pctS(pct(T.tickets, R.tickets))}) at an average €${T.basket.toFixed(0)} (€${R.basket.toFixed(0)}). Stores ${pctS(pct(T.store, R.store))}, e-shop ${pctS(pct(T.eshop, R.eshop))}.`);
   if (ly == null && recent.length) L.push(`Last year’s ${S.label(i)} is not loaded. The latest weeks that can be compared were ${recent.map(([n, p, e]) => `${S.label(n)} ${pctS(p)} (e-shop ${pctS(e)})`).join(' and ')} on last year.`);
@@ -42,6 +42,7 @@ export async function init() {
   const K = ov.checks, no = K.weeks_without_last_year.length;
   $('#ov-gap').replaceChildren(...[K.gaps.length ? `The tills are missing for ${K.gaps.map(([a, b]) => range(a, b)).join(' and ')}. A customer who only bought in those days looks absent.` : null,
     no ? `${no} of this year’s weeks have no matching week last year, because 2025 is loaded from ${fdateY(K.from)} only.` : null,
+    K.promo_only_weeks?.length ? `${K.promo_only_weeks.length} weeks (${K.promo_only_text}) were extracted with promotion tickets only. Comparisons with them use the promotion tickets of both weeks.` : null,
     `${share(1 - K.tickets_without_card)} of tickets carry a card.`].filter(Boolean).map((t) => h('p', {}, t)));
   $('#ov-cov tbody').replaceChildren(...ov.coverage.map((r) => h('tr', {}, td(r.kind), td(r.file), td(fdateY(r.d0)), td(fdateY(r.d1)), td(n0(r.tickets), 'n'), td(n0(r.lines), 'n'))));
 }

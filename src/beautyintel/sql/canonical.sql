@@ -7,19 +7,23 @@ create table if not exists raw.crm_customer(crm_user_id varchar, crm_customer_id
 
 -- Unified till lines from every source format
 create or replace table core.transaction_line as
-with keep as (  -- a ticket that appears in two overlapping extracts counts once, from the most complete one
-  select 'asw' kind, ticket_id, arg_max(batch, n) batch from (select ticket_id, batch, count(*) n from raw.asw_detail group by all) group by 2
-  union all select 'pbi', ticket_id, arg_max(batch, n) from (select ticket_id, batch, count(*) n from raw.pbi_line group by all) group by 2
+with keep as (  -- a ticket that appears in two overlapping extracts counts once, from the most complete one.
+  -- The daily extracts win over the back-office ones, which for some periods hold only the tickets with a promotion.
+  select 'asw' kind, ticket_id, arg_max(batch, (n, batch)) batch from (select ticket_id, batch, count(*) n from raw.asw_detail group by all) group by 2
+  union all select 'pbi', ticket_id, arg_max(batch, (n, size)) from (select ticket_id, batch, count(*) n from raw.pbi_line group by all) join (select batch, count(*) size from raw.pbi_line group by 1) using (batch) group by 2
+), fam as (  -- some daily extracts leave the product family empty: take it from the back-office ones
+  select retek_id, max(famille) known from raw.asw_detail where famille <> '' group by 1
 ), d as (
   select d.ticket_id, p.txn_date, d.store_code, d.card_pid, d.line_no, d.retek_id, d.designation, d.brand, d.brand_code,
          d.diffusion, d.axe, d.famille, d.qty, d.amount_ttc, d.promo_flag, 'asw:'||d.batch src
   from raw.asw_detail d join (select ticket_id, min(txn_date) txn_date from raw.asw_ticket_promo group by 1) p using (ticket_id)
   semi join (select * from keep where kind = 'asw') k on k.ticket_id = d.ticket_id and k.batch = d.batch
+  anti join (select ticket_id from keep where kind = 'pbi') a on a.ticket_id = d.ticket_id
 ), b as (
-  select ticket_id, txn_date, store_code, card_pid, null::int, retek_id, designation, brand, brand_code, diffusion, axe, famille,
-         qty, amount_ttc, promo_flag, 'pbi:'||batch from raw.pbi_line x
+  select ticket_id, txn_date, store_code, card_pid, null::int, retek_id, designation, brand, brand_code, diffusion, axe, coalesce(famille, known),
+         qty, amount_ttc, promo_flag, 'pbi:'||batch from raw.pbi_line x left join fam using (retek_id)
   semi join (select * from keep where kind = 'pbi') k on k.ticket_id = x.ticket_id and k.batch = x.batch
-  anti join (select ticket_id from keep where kind = 'asw') a on a.ticket_id = x.ticket_id
+  where coalesce(designation, '') <> 'CASHBACK'   -- a way to pay, not a price cut, and absent from the back-office extracts
 )
 select *, case when promo_flag = -1 or amount_ttc < 0 and qty >= 0 then 'discount' when qty < 0 then 'return'
                when amount_ttc = 0 then 'free' else 'sale' end line_type,
@@ -70,7 +74,7 @@ create or replace table core.transaction as
 select ticket_id, min(txn_date) txn_date, min(store_code) store_code, max(card_pid) card_pid,
   sum(case when line_type='sale' then amount_ttc else 0 end) gross, sum(case when line_type='discount' then amount_ttc else 0 end) discount,
   sum(case when line_type='return' then amount_ttc else 0 end) returns, sum(amount_ttc) net,
-  sum(case when is_merch and line_type='sale' then qty else 0 end) merch_units
+  sum(case when is_merch and line_type='sale' then qty else 0 end) merch_units, bool_or(line_type = 'discount') has_promo
 from core.transaction_line group by 1;
 
 -- Customer and identity. One customer per pseudonymised card, CRM ids linked to it
