@@ -1,27 +1,26 @@
 /* Campaigns and media: Insider results and paid media exports. */
 import { $, h, td, kpi, chg, nf, n0, nS, eur, eurS, pct, fdate, fdateY } from '../core.js';
 import { columns, stacked } from '../charts.js';
-import { media } from '../data.js';
+import { media, ads } from '../data.js';
 
 const PLAT = { meta: 'Meta Ads', google_ads: 'Google Ads', ga4: 'GA4' };
 const CHN = { email: 'Email', sms: 'SMS', whatsapp: 'WhatsApp' };
 const CONN = [
   ['Insider email, SMS, WhatsApp', 'Analytics exports from the Insider panel', 'crm', 'Insider Analytics keys (connector built)'],
   ['Insider audiences', 'Segment CSV upload, holdout left out', 'out', 'Insider UCD key (connector built)'],
-  ['Meta Ads', 'Ads Manager export, daily by campaign', 'meta', 'Meta Marketing API, system user token'],
+  ['Meta Ads', 'Meta’s official connector, read only, see Meta Ads page', 'metac', 'Already free'],
   ['Google Ads', 'Campaign report, segmented by day', 'google_ads', 'Google Ads API, developer token'],
   ['Google Analytics 4', 'Supermetrics connector (live), see Website page', 'ga4c', 'GA4 Data API or free BigQuery export']];
 const STEPS = [
-  ['Meta Ads', 'Ads Manager, Campaigns tab, Breakdown by time: Day, then Export table data.', 'Campaign name, Amount spent, Impressions, Link clicks, Purchases, Purchases conversion value'],
   ['Google Ads', 'Campaigns, Segment by time: Day, then Download.', 'Campaign, Cost, Impr., Clicks, Conversions, Conv. value, Currency code'],
   ['GA4', 'Reports, Acquisition, Traffic acquisition, add Date as a secondary dimension, then Download CSV.', 'Session source / medium, Sessions, Key events, Total revenue']];
 const ME = { page: 0, per: 25 };
 export async function init() {
-  const M = await media();
+  const [M, A] = await Promise.all([media(), ads()]);
   const has = { meta: 0, google_ads: 0, ga4: 0 }; for (const r of M.daily) has[r.p] = 1;
-  $('#me-conn tbody').replaceChildren(...CONN.map(([s, r, k, api]) => { const on = k === 'out' || k === 'ga4c' || (k === 'crm' ? M.crm.length : has[k]); return h('tr', {}, td(s), td(r), h('td', {}, h('span', { class: 'pill ' + (on ? 'live' : 'off') }, k === 'out' ? 'Files ready' : k === 'ga4c' ? 'Connected' : on ? 'Loaded' : 'No file yet')), td(api)); }));
+  $('#me-conn tbody').replaceChildren(...CONN.map(([s, r, k, api]) => { const on = k === 'metac' ? !!A : k === 'out' || k === 'ga4c' || (k === 'crm' ? M.crm.length : has[k]); return h('tr', {}, td(s), td(r), h('td', {}, h('span', { class: 'pill ' + (on ? 'live' : 'off') }, k === 'out' ? 'Files ready' : k === 'ga4c' || k === 'metac' && on ? 'Connected' : on ? 'Loaded' : 'No file yet')), td(api)); }));
   if (M.crm && M.crm.length) initCRM(M);
-  const ads = M.daily.filter((r) => r.p !== 'ga4'), T = ads.reduce((a, r) => ({ s: a.s + (r.spend || 0), c: a.c + (r.clk || 0), v: a.v + (r.rev || 0), n: a.n + (r.conv || 0) }), { s: 0, c: 0, v: 0, n: 0 });
+  const paid = M.daily.filter((r) => r.p !== 'ga4'), T = paid.reduce((a, r) => ({ s: a.s + (r.spend || 0), c: a.c + (r.clk || 0), v: a.v + (r.rev || 0), n: a.n + (r.conv || 0) }), { s: 0, c: 0, v: 0, n: 0 });
   const ses = M.daily.filter((r) => r.p === 'ga4').reduce((a, r) => a + (r.ses || 0), 0);
   if (!M.daily.length) {
     if (!M.crm.length) $('#me-title').textContent = 'No media files yet';
@@ -31,9 +30,9 @@ export async function init() {
   }
   $('#me-kpis').replaceChildren(kpi('Ad spend', eurS(T.s), T.c ? 'CPC €' + (T.s / T.c).toFixed(2) : null), kpi('Ad revenue', eurS(T.v), T.s ? 'ROAS ' + (T.v / T.s).toFixed(2) : null, 'act'),
     kpi('Conversions', nS(T.n)), kpi('Web sessions', ses ? nS(ses) : '—', 'GA4'));
-  if (ads.length) {
-    $('#me-chartbox').hidden = false; const by = {}; for (const r of ads) by[r.d] = (by[r.d] || 0) + (r.spend || 0);
-    $('#me-key').textContent = [...new Set(ads.map((r) => PLAT[r.p] || r.p))].join(' + ');
+  if (paid.length) {
+    $('#me-chartbox').hidden = false; const by = {}; for (const r of paid) by[r.d] = (by[r.d] || 0) + (r.spend || 0);
+    $('#me-key').textContent = [...new Set(paid.map((r) => PLAT[r.p] || r.p))].join(' + ');
     columns($('#me-fig'), Object.entries(by).sort().map(([d, v]) => ({ x: fdate(d), v, tip: `${fdate(d)}: ${eur(v)}` })), { label: 'Daily ad spend' });
   }
   if (M.campaigns.length) {

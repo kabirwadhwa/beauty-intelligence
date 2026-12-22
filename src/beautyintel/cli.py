@@ -41,6 +41,7 @@ def main(argv=None):
     a.add_argument("--from", dest="d_from", help="only for exports without a send date per campaign"); a.add_argument("--to", dest="d_to"); a.add_argument("--channel", help="email, sms, whatsapp, journey... (default: from file name or a Channel column)")
     a = sp.add_parser("media-import", help="load Meta Ads / Google Ads / GA4 exports (csv or xlsx)"); a.add_argument("tenant"); a.add_argument("files", nargs="+")
     a.add_argument("--platform", choices=["meta", "google_ads", "ga4"], help="default: detected from the headers")
+    a = sp.add_parser("meta-snapshot", help="build the app's ads.json from saved replies of Meta's Ads connector, checked against GA4 and the tills"); a.add_argument("tenant"); a.add_argument("folder"); a.add_argument("--out", default="web/data/ads.json"); a.add_argument("--save", action="store_true", help="also store the daily campaign rows in ops.media_daily")
     a = sp.add_parser("ga4-plan", help="print the Supermetrics GA4 queries for a season window"); a.add_argument("date_from"); a.add_argument("date_to"); a.add_argument("--channel-field", default="sessionDefaultChannelGrouping"); a.add_argument("--crm-source")
     a = sp.add_parser("ga4-snapshot", help="build the app's web.json from saved Supermetrics GA4 replies"); a.add_argument("folder"); a.add_argument("date_from"); a.add_argument("date_to"); a.add_argument("--property", required=True); a.add_argument("--name", default=""); a.add_argument("--insider", help="media.json with Insider campaigns (crm) to join on name"); a.add_argument("--out", default="web/data/web.json")
     a = sp.add_parser("synthetic", help="generate a synthetic retailer's source files"); a.add_argument("out"); a.add_argument("--customers", type=int, default=3000); a.add_argument("--seed", type=int, default=1)
@@ -151,6 +152,18 @@ def main(argv=None):
                       "spend": round(sum(i["spend"] or 0 for i in r), 2), "revenue": round(sum(i["revenue"] or 0 for i in r), 2),
                       "warning": None if days else "no Day column: export with a daily breakdown"}
         out = {"files": per, "saved": pipeline.save_media(x.tenant, rows)}
+    elif x.cmd == "meta-snapshot":
+        from pathlib import Path
+        from .connectors.meta_ads import build_snapshot, entities, media_rows
+        get_tenant(x.tenant); con = connect(x.tenant, read_only=True)
+        try:
+            A = build_snapshot(x.folder, con)
+        finally:
+            con.close()
+        Path(x.out).parent.mkdir(parents=True, exist_ok=True); Path(x.out).write_text(json.dumps(A, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        out = {"out": x.out, "from": A["from"], "to": A["to"], "campaigns": len(A["campaigns"]), "ads": len(A["ads"]), "blind_days": len(A["blind"]["days"])}
+        if x.save:
+            out["saved"] = pipeline.save_media(x.tenant, media_rows(entities((Path(x.folder) / "campaign_daily.json").read_text(encoding="utf-8"))))
     elif x.cmd == "synthetic":
         from .synthetic import generate
         out = generate(x.out, customers=x.customers, seed=x.seed)

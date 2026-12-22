@@ -14,6 +14,7 @@ export const products = memo(async () => { const { cols, rows } = await J('produ
 const NOMEDIA = { daily: [], campaigns: [], files: [], crm: [], crm_years: [], crm_monthly: [] };
 export const media = () => J('media').catch(() => NOMEDIA);
 export const web = () => J('web').catch(() => null);
+export const ads = () => J('ads').catch(() => null);
 
 /** Weekly sales with comparisons. `i` is a position in `weeks`. */
 export const sales = memo(async () => {

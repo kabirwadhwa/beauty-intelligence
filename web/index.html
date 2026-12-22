@@ -30,6 +30,7 @@
       <p>Business</p>
       <a href="#purchase" data-v="purchase">Sales</a>
       <a href="#web" data-v="web">Website</a>
+      <a href="#ads" data-v="ads">Meta Ads</a>
       <a href="#media" data-v="media">Campaigns &amp; media</a>
       <a href="#product" data-v="product">Products</a>
       <p>Outside</p>
@@ -167,8 +168,50 @@
       <div class="scroll"><table class="tbl" id="we-mo"><thead><tr><th>Month</th><th class="n">Sessions</th><th class="n">Users</th><th class="n">Orders</th><th class="n">Conversion</th><th class="n">Revenue</th><th class="n">Revenue vs LY</th></tr></thead><tbody></tbody></table></div>
       <div class="note" id="we-track"></div>
     </section>
+    <section class="view" id="v-ads" hidden>
+      <header class="head"><p class="kick" id="ad-kick">Meta Ads</p><h1 id="ad-title">Reading the ad account…</h1><p class="lede" id="ad-lede"></p></header>
+      <div id="ad-body">
+        <div class="move wide" id="ad-now" hidden></div>
+        <div class="figs" id="ad-kpis"></div>
+        <figure class="chart">
+          <figcaption><b>Ad spend by month</b><span class="key"><span><i class="k-email"></i>Promotions</span><span><i class="k-hot"></i>Brand launches</span></span></figcaption>
+          <div class="fig" id="ad-months"></div>
+        </figure>
+        <h2>Launches, checked at the tills</h2>
+        <div class="two" id="ad-launch"></div>
+        <p class="read" id="ad-why"></p>
+        <h2>What to do next</h2>
+        <ol class="moves" id="ad-moves"></ol>
+        <h2>Two views of the same campaigns</h2>
+        <p class="muted">Meta counts any order placed within days of a click on an ad. GA4 counts it only when the ad was the last thing clicked. Read the columns against each other, campaign by campaign.</p>
+        <div class="scroll"><table class="tbl stack" id="ad-camp"><thead><tr><th>Campaign</th><th class="n">Spent</th><th class="n">Sales per €1, Meta</th><th class="n">Sales per €1, GA4</th><th class="n">Clicks that became visits</th></tr></thead><tbody></tbody></table></div>
+        <div id="ad-blindbox">
+          <h2>Two weeks without a signal</h2>
+          <p class="read" id="ad-blindtxt"></p>
+          <figure class="chart gapt2">
+            <figcaption><b>Purchases Meta recorded, by day</b><span class="key">Shaded days: ads running, nothing recorded</span></figcaption>
+            <div class="fig" id="ad-blind"></div>
+          </figure>
+        </div>
+        <h2>Where and to whom promotions sell</h2>
+        <p class="muted">Sales per €1 as Meta counts them. Use them to compare places and ages with each other, not as the true return. Launches are left out.</p>
+        <div class="two">
+          <section><h3>Placement</h3><div class="bars" id="ad-place"></div></section>
+          <section><h3>Age</h3><div class="bars" id="ad-age"></div><p class="muted gapt2" id="ad-people"></p></section>
+        </div>
+        <h2>The ads themselves</h2>
+        <div class="filters"><div class="seg" id="ad-sort" role="group" aria-label="Sort ads"><button type="button" data-v="ga" aria-pressed="true">Best in GA4</button><button type="button" data-v="low" aria-pressed="false">Weakest in GA4</button><button type="button" data-v="spend" aria-pressed="false">Most spent</button></div></div>
+        <div class="scroll"><table class="tbl stack" id="ad-ads"><thead><tr><th>Ad</th><th class="n">Spent</th><th class="n">Sales per €1, Meta</th><th class="n">Sales per €1, GA4</th><th class="n">Clicks that became visits</th></tr></thead><tbody></tbody></table></div>
+        <p class="muted sm" id="ad-adnote"></p>
+        <h2>Month by month</h2>
+        <div class="scroll"><table class="tbl stack" id="ad-mo"><thead><tr><th>Month</th><th class="n">Spent</th><th class="n">On launches</th><th class="n">Sales per €1, Meta</th><th class="n">Sales per €1, GA4</th><th class="n">People reached</th><th class="n">Times each saw an ad</th></tr></thead><tbody></tbody></table></div>
+        <p class="muted sm" id="ad-monote"></p>
+        <h2>How this was measured</h2>
+        <p class="muted" id="ad-method"></p>
+      </div>
+    </section>
     <section class="view" id="v-media" hidden>
-      <header class="head"><p class="kick">Media &amp; CRM results</p><h1 id="me-title">Media and campaign results</h1><p class="lede" id="me-lede">From exports you drop in the project: Insider email, SMS and WhatsApp analytics, and Meta Ads, Google Ads and GA4 daily reports. No paid connector needed.</p></header>
+      <header class="head"><p class="kick">Media &amp; CRM results</p><h1 id="me-title">Media and campaign results</h1><p class="lede" id="me-lede">From exports you drop in the project: Insider email, SMS and WhatsApp analytics, and Google Ads and GA4 daily reports. Meta has <a href="#ads">its own page</a>.</p></header>
       <div id="me-crmbox" hidden>
         <div class="figs" id="me-crmkpis"></div>
         <figure class="chart">
@@ -198,7 +241,7 @@
         <div class="scroll"><table class="tbl stack" id="me-tbl"><thead><tr><th>Campaign</th><th>Platform</th><th class="n">Spend</th><th class="n">Clicks</th><th class="n">CPC</th><th class="n">Conv.</th><th class="n">Revenue</th><th class="n">ROAS</th></tr></thead><tbody></tbody></table></div>
       </div>
       <div class="empty" id="me-empty" hidden>
-        <h3>Drop the ads and GA4 exports to fill this part</h3>
+        <h3>Drop the Google Ads export to fill this part</h3>
         <p>Export <b>by day</b> from 1 November and send the files in the project chat. CSV or Excel, English or French.</p>
         <ol class="steps" id="me-steps"></ol>
       </div>

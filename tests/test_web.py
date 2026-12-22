@@ -36,7 +36,7 @@ def test_elements_exist(path):
 
 def test_every_page_has_a_module():
     pages = re.findall(r'data-v="(\w+)">[^<]+</a>', HTML)
-    assert len(pages) == 10
+    assert len(pages) == 11
     for page in pages:
         assert f'id="v-{page}"' in HTML
         assert (WEB / "js/views" / ({"purchase": "sales"}.get(page, page) + ".js")).exists()

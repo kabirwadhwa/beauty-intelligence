@@ -1,7 +1,8 @@
-/* What the data says: ten findings, each joining at least two sources. */
+/* What the data says: the findings, each joining at least two sources. */
 import { $, h, J, kpi, chg, bars, eur, eurS, n0, nS, pct, pctS, share, fdate, fdateY, wday, addD, range, brandName, axeName, calm } from '../core.js';
 import { columns, curve } from '../charts.js';
-import { sales, web } from '../data.js';
+import { sales, web, ads } from '../data.js';
+import { readout } from './ads.js';
 
 function hb(rows, fmt, hl) {
   const box = h('div', { class: 'bars sub' }); bars(box, rows, 'k', 'v', fmt);
@@ -153,8 +154,19 @@ export async function init() {
     ['Insider', 'GA4'], 'Email months with 5,000+ delivered per campaign. Nov–Dec excluded from the trend because peak season inflates revenue per send.',
     h('div', {}, h('h4', {}, 'Email revenue per 1,000 delivered, 2026 (Insider)'), hb(r9, (v) => eur(v), (r) => r.v > 70))));
 
-  // 10 data gaps
-  L.append(insBlock(10, 'gaps', `${nS(I.reach.n)} active customers can’t be reached, and ${n0(I.underrec.n)} big spenders aren’t recognised`,
+  // 10 paid ads
+  const A = await ads(), ad = A && readout(A), al = A ? A.launches.filter((l) => l.till) : [];
+  if (al.length) {
+    const sp = al.reduce((a, l) => a + l.spend_in_tills, 0), ex = al.reduce((a, l) => a + l.till.extra, 0);
+    L.append(insBlock(10, 'ads', `${P0(ad.launchShare)} of the Meta budget went to brand launches that did not pay back at the tills`,
+      [`We compared the ${al.length} launches pushed on Facebook and Instagram with what the same products sold in the weeks before. For ${eurS(sp)} of ads in the days we have tills for, sales came out ${ex > 0 ? eurS(ex) + ' above' : eurS(-ex) + ' below'} what was expected.`,
+       `Over all ads, Meta credits itself with €${ad.meta.toFixed(1)} per €1 and GA4 last click sees €${ad.ga.toFixed(2)}.` + (A.blind.days.length ? ` Meta’s purchase tracking was also down for ${A.blind.days.length} days before Black Friday.` : '')],
+      null, 'Give each launch a till target before it starts, and put an alarm on the purchase signal. The Meta Ads page has the detail.', ['Meta Ads', 'GA4', 'Till 2026'], 'Launch ads may also build awareness that does not show within weeks.',
+      h('div', {}, h('h4', {}, 'GA4 last-click sales per €1 of ads'), hb([{ k: 'Promotions', v: ad.promo.rev / ad.promo.spend }, { k: 'Brand launches', v: ad.launch.rev / ad.launch.spend }], (v) => '€' + v.toFixed(2), (r) => r.k !== 'Promotions'), h('p', {}, h('a', { href: '#ads' }, 'Open Meta Ads')))));
+  }
+
+  // 11 data gaps
+  L.append(insBlock(al.length ? 11 : 10, 'gaps', `${nS(I.reach.n)} active customers can’t be reached, and ${n0(I.underrec.n)} big spenders aren’t recognised`,
     [`${n0(I.reach.n)} cards that bought in 2026 (${eurM(I.reach.net)}) appear in neither the customer file nor the Insider profile export, so no campaign can reach them. ${n0(I.underrec.n)} members still at Privilege tier spent €800 or more this year (${eurM(I.underrec.net)}), more than the median VIP (${eur(I.underrec.vip_med)}).`,
      `Insider’s preferred store matches the store a customer actually used most in 2026 for only ${P0(I.pstore[1])} of ${nS(I.pstore[0])} customers, because it was frozen in March. Store lists built on it send a third of customers to the wrong team.`],
     [kpi('Not reachable', nS(I.reach.n), eurS(I.reach.net) + ' in 2026', 'act'), kpi('Under-recognised', n0(I.underrec.n), '€800+ but Privilege tier'), kpi('Preferred store right', P0(I.pstore[1]))],
