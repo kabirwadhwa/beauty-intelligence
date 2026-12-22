@@ -21,5 +21,5 @@ def settings() -> Settings:
         key_dir=Path(os.environ.get("BI_KEY_DIR", root / "secrets")),
         export_dir=Path(os.environ.get("BI_EXPORT_DIR", root / "exports")),
         tenants_file=Path(os.environ.get("BI_TENANTS", "config/tenants.yaml")),
-        control_db=Path(os.environ.get("BI_CONTROL_DB", root / "control.duckdb")),
+        control_db=Path(os.environ.get("BI_CONTROL_DB", root / "control.sqlite")),
     )

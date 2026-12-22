@@ -9,3 +9,4 @@ exports/
 .pytest_cache/
 *.egg-info/
 config/tenants.yaml
+*.sqlite*
