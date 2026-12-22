@@ -6,6 +6,8 @@ cohort statistics (median and quartiles), so no single retailer's figure can be 
 """
 from __future__ import annotations
 
+import statistics
+
 from .control import connect as control
 from .tenancy import connect, get_tenant
 
@@ -30,18 +32,23 @@ def contribute(tid: str, period: str, date_from: str, date_to: str) -> int:
     con = connect(tid, read_only=True)
     rows = [r for r in con.execute(METRICS_SQL, [date_from, date_to] * 2).fetchall() if r[2] is not None]
     con.close()
-    c = control()
-    c.execute("delete from benchmark_contribution where tenant = ? and period = ?", [tid, period])
-    c.executemany("insert into benchmark_contribution(tenant, period, metric, dim, value) values (?,?,?,?,?)", [[tid, period, *r] for r in rows])
-    c.close()
+    with control() as c:
+        c.execute("delete from benchmark_contribution where tenant = ? and period = ?", [tid, period])
+        c.executemany("insert into benchmark_contribution(tenant, period, metric, dim, value) values (?,?,?,?,?)", [[tid, period, *r] for r in rows])
     return len(rows)
 
 
 def cohort(period: str, for_tenant: str | None = None) -> list[dict]:
     """Published cohort figures. With for_tenant, also that tenant's own value (and nobody else's)."""
-    c = control()
-    rows = c.execute("""select metric, dim, count(distinct tenant) n, median(value), quantile_cont(value, 0.25), quantile_cont(value, 0.75),
-        max(value) filter (where tenant = ?) own from benchmark_contribution where period = ? group by 1, 2
-        having count(distinct tenant) >= ? order by 1, 2""", [for_tenant, period, MIN_TENANTS]).fetchall()
-    c.close()
-    return [dict(metric=r[0], dim=r[1], retailers=r[2], median=r[3], p25=r[4], p75=r[5], **({"own": r[6]} if for_tenant else {})) for r in rows]
+    with control() as c:
+        rows = c.execute("select metric, dim, tenant, value from benchmark_contribution where period = ? order by metric, dim", [period]).fetchall()
+    groups: dict[tuple[str, str], dict[str, float]] = {}
+    for r in rows:
+        groups.setdefault((r["metric"], r["dim"]), {})[r["tenant"]] = r["value"]
+    out = []
+    for (metric, dim), by in groups.items():
+        if len(by) < MIN_TENANTS:
+            continue
+        p25, median, p75 = statistics.quantiles(by.values(), n=4, method="inclusive")
+        out.append(dict(metric=metric, dim=dim, retailers=len(by), median=median, p25=p25, p75=p75, **({"own": by.get(for_tenant)} if for_tenant else {})))
+    return out

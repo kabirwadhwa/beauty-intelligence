@@ -31,41 +31,42 @@ def validate(o: dict) -> dict:
     return x
 
 
+def _insert(con, x: dict, by: str) -> str:
+    oid = "k" + secrets.token_hex(6)
+    x = dict(x, date=x["date"].isoformat())
+    con.execute(f"insert into kb_observation(id, {', '.join(FIELDS)}, created_by) values (?, {', '.join('?' * len(FIELDS))}, ?)", [oid, *[x[k] for k in FIELDS], by])
+    return oid
+
+
 def add(o: dict, by: str = "") -> str:
     x = validate(o)
-    oid = "k" + secrets.token_hex(6)
-    con = connect()
-    con.execute(f"insert into kb_observation(id, {', '.join(FIELDS)}, created_by) values (?, {', '.join('?' * len(FIELDS))}, ?)", [oid, *[x[k] for k in FIELDS], by])
-    con.close()
-    return oid
+    with connect() as con:
+        return _insert(con, x, by)
 
 
 def import_csv(path: str, by: str = "import") -> tuple[int, list[str]]:
     ok, errors = 0, []
-    with open(path, newline="", encoding="utf-8-sig") as f:
+    with open(path, newline="", encoding="utf-8-sig") as f, connect() as con:
         for i, row in enumerate(csv.DictReader(f), start=2):
             try:
-                add(row, by); ok += 1
+                _insert(con, validate(row), by); ok += 1
             except (ValueError, TypeError) as e:
                 errors.append(f"line {i}: {e}")
     return ok, errors
 
 
 def search(q: str = "", type_: str | None = None, limit: int = 200) -> list[dict]:
-    con = connect()
-    sql = "select * from kb_observation where 1=1"; args = []
+    sql = "select * from kb_observation where 1=1"; args: list = []
     if type_: sql += " and type = ?"; args.append(type_)
-    if q: sql += " and lower(concat_ws(' ', retailer, brand, product, subject, mechanic, note)) like ?"; args.append(f"%{q.lower()}%")
-    sql += " order by date desc limit ?"; args.append(int(limit))
-    cur = con.execute(sql, args); cols = [d[0] for d in cur.description]
-    out = [dict(zip(cols, r)) for r in cur.fetchall()]
-    con.close()
-    return out
+    if q:
+        text = " || ' ' || ".join(f"coalesce({c}, '')" for c in ("retailer", "brand", "product", "subject", "mechanic", "note"))
+        sql += f" and instr(lower({text}), ?) > 0"; args.append(q.lower())
+    sql += " order by date desc, created_at desc limit ?"; args.append(int(limit))
+    with connect() as con:
+        return [dict(r) for r in con.execute(sql, args)]
 
 
 def discount_depth() -> list[dict]:
-    con = connect()
-    rows = con.execute("""select retailer, count(*) n, avg(discount_pct) avg_discount, max(discount_pct) max_discount from kb_observation
-        where discount_pct is not null group by 1 order by 3 desc""").fetchall()
-    con.close()
-    return [dict(retailer=r[0], observations=r[1], avg_discount=r[2], max_discount=r[3]) for r in rows]
+    with connect() as con:
+        return [dict(r) for r in con.execute("""select retailer, count(*) observations, avg(discount_pct) avg_discount, max(discount_pct) max_discount
+            from kb_observation where discount_pct is not null group by 1 order by 3 desc""")]

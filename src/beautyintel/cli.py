@@ -6,7 +6,7 @@ import sys
 from datetime import date
 
 from . import benchmark, control, kb, pipeline
-from .ingest import asw, crm, pbi
+from .ingest import asw, crm, pbi, profile
 from .tenancy import connect, get_tenant
 
 
@@ -16,13 +16,18 @@ def main(argv=None):
     a = sp.add_parser("ingest-asw"); a.add_argument("tenant"); a.add_argument("--detail", required=True); a.add_argument("--rapport", required=True); a.add_argument("--batch", required=True)
     a = sp.add_parser("ingest-daily"); a.add_argument("tenant"); a.add_argument("files", nargs="+")
     a = sp.add_parser("ingest-crm"); a.add_argument("tenant"); a.add_argument("file")
+    a = sp.add_parser("ingest-profile", help="customer profile export: loyalty tier, or the list of reachable cards"); a.add_argument("tenant"); a.add_argument("files", nargs="+")
+    a = sp.add_parser("refresh", help="weekly job: load what is new in a folder, rebuild, and write the app data"); a.add_argument("tenant"); a.add_argument("inbox"); a.add_argument("--app", help="folder for the app's data files")
+    a = sp.add_parser("app-data", help="write the web app's data files"); a.add_argument("tenant"); a.add_argument("out"); a.add_argument("--only", nargs="*")
+    a = sp.add_parser("check", help="what is loaded, what is missing, which weeks have no last year"); a.add_argument("tenant")
+    a = sp.add_parser("key-list"); a.add_argument("--tenant")
     a = sp.add_parser("run", help="rebuild model and decisions"); a.add_argument("tenant"); a.add_argument("--set", nargs="*", default=[], help="KEY=VALUE parameter overrides")
     a = sp.add_parser("export"); a.add_argument("tenant"); a.add_argument("--per-store", type=int, default=25)
     a = sp.add_parser("fulfil", help="build files for pending audience requests"); a.add_argument("tenant")
     a = sp.add_parser("measure"); a.add_argument("tenant"); a.add_argument("log"); a.add_argument("--days", type=int, default=28)
     a = sp.add_parser("override"); a.add_argument("tenant"); a.add_argument("axe"); a.add_argument("--famille"); a.add_argument("--days", type=int)
-    a = sp.add_parser("key-create"); a.add_argument("tenant", help="tenant id, or * for platform"); a.add_argument("role", choices=control.ROLES); a.add_argument("--label", default="")
-    a = sp.add_parser("key-revoke"); a.add_argument("key")
+    a = sp.add_parser("key-create"); a.add_argument("tenant", help="tenant id, or * for platform"); a.add_argument("role", choices=control.ROLES); a.add_argument("--label", default=""); a.add_argument("--days", type=int, help="expires after this many days")
+    a = sp.add_parser("key-revoke"); a.add_argument("key", help="the key, or its id from key-list")
     a = sp.add_parser("benchmark-contribute"); a.add_argument("tenant"); a.add_argument("period"); a.add_argument("date_from"); a.add_argument("date_to")
     a = sp.add_parser("benchmark-show"); a.add_argument("period"); a.add_argument("--tenant")
     a = sp.add_parser("kb-import"); a.add_argument("file")
@@ -47,25 +52,33 @@ def main(argv=None):
         get_tenant(x.tenant); con = connect(x.tenant, with_pid=True); out = [pbi.load(con, f) for f in x.files]; con.close()
     elif x.cmd == "ingest-crm":
         get_tenant(x.tenant); con = connect(x.tenant, with_pid=True); out = crm.load(con, x.file); con.close()
+    elif x.cmd == "ingest-profile":
+        get_tenant(x.tenant); con = connect(x.tenant, with_pid=True); out = [profile.load(con, f) for f in x.files]; con.close()
+    elif x.cmd == "refresh":
+        from .refresh import refresh
+        out = refresh(x.tenant, x.inbox, x.app)
+    elif x.cmd == "app-data":
+        from . import appdata
+        out = appdata.build(x.tenant, x.out, x.only)
+    elif x.cmd == "check":
+        from .quality import report
+        con = connect(x.tenant, read_only=True); out = report(con); con.close()
+    elif x.cmd == "key-list":
+        out = control.list_keys(x.tenant)
     elif x.cmd == "run":
         out = pipeline.build(x.tenant, dict(s.split("=", 1) for s in x.set))
     elif x.cmd == "export":
         out = pipeline.export(x.tenant, per_store=x.per_store)
     elif x.cmd == "fulfil":
-        c = control.connect(); reqs = c.execute("select id, name, filters from audience_request where tenant=? and status='requested'", [x.tenant]).fetchall()
-        out = []
-        for rid, name, filters in reqs:
-            res = pipeline.fulfil_request(x.tenant, {"name": name, "filters": json.loads(filters)})
-            c.execute("update audience_request set status='ready', result=? where id=?", [json.dumps(res), rid]); out.append(res)
-        c.close()
+        out = pipeline.fulfil_pending(x.tenant)
     elif x.cmd == "measure":
         out = pipeline.measure(x.tenant, x.log, x.days)
     elif x.cmd == "override":
         pipeline.set_usage_override(x.tenant, x.axe, x.famille, x.days, by="cli"); out = "saved; applies on next run"
     elif x.cmd == "key-create":
-        out = {"key": control.create_key(x.tenant, x.role, x.label), "note": "shown once; store it in your secret manager"}
+        out = {"key": control.create_key(x.tenant, x.role, x.label, x.days), "note": "shown once; store it in your secret manager"}
     elif x.cmd == "key-revoke":
-        control.revoke_key(x.key); out = "revoked"
+        out = "revoked" if control.revoke_key(x.key) else "no active key matches"
     elif x.cmd == "benchmark-contribute":
         out = benchmark.contribute(x.tenant, x.period, x.date_from, x.date_to)
     elif x.cmd == "benchmark-show":
@@ -79,9 +92,7 @@ def main(argv=None):
         from .connectors.insider import InsiderClient, user_payload
         where = "true"
         if x.request:
-            c = control.connect(); r = c.execute("select filters from audience_request where id=? and tenant=?", [x.request, x.tenant]).fetchone(); c.close()
-            if not r: raise SystemExit("no such audience request for this tenant")
-            where = pipeline.audience_where(json.loads(r[0]))
+            where = pipeline.request_where(x.tenant, x.request)
         rows = pipeline.insider_rows(x.tenant, where, x.limit)
         res = InsiderClient().upsert([user_payload(r) for r in rows], dry_run=x.dry_run) if rows else None
         camp = rows[0]["campaign"] if rows else ""
@@ -112,9 +123,7 @@ def main(argv=None):
         get_tenant(x.tenant)
         where = "true"
         if x.request:
-            c = control.connect(); r = c.execute("select filters from audience_request where id=? and tenant=?", [x.request, x.tenant]).fetchone(); c.close()
-            if not r: raise SystemExit("no such audience request for this tenant")
-            where = pipeline.audience_where(json.loads(r[0]))
+            where = pipeline.request_where(x.tenant, x.request)
         rows = pipeline.insider_rows(x.tenant, where, with_ids=True)
         as_of = rows[0]["as_of"] if rows else "none"
         files = segment_files(rows, settings().export_dir / x.tenant / "insider", as_of)

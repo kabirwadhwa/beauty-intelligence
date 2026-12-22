@@ -7,15 +7,19 @@ create table if not exists raw.crm_customer(crm_user_id varchar, crm_customer_id
 
 -- Unified till lines from every source format
 create or replace table core.transaction_line as
-with d as (
+with keep as (  -- a ticket that appears in two overlapping extracts counts once, from the most complete one
+  select 'asw' kind, ticket_id, arg_max(batch, n) batch from (select ticket_id, batch, count(*) n from raw.asw_detail group by all) group by 2
+  union all select 'pbi', ticket_id, arg_max(batch, n) from (select ticket_id, batch, count(*) n from raw.pbi_line group by all) group by 2
+), d as (
   select d.ticket_id, p.txn_date, d.store_code, d.card_pid, d.line_no, d.retek_id, d.designation, d.brand, d.brand_code,
          d.diffusion, d.axe, d.famille, d.qty, d.amount_ttc, d.promo_flag, 'asw:'||d.batch src
   from raw.asw_detail d join (select ticket_id, min(txn_date) txn_date from raw.asw_ticket_promo group by 1) p using (ticket_id)
+  semi join (select * from keep where kind = 'asw') k on k.ticket_id = d.ticket_id and k.batch = d.batch
 ), b as (
   select ticket_id, txn_date, store_code, card_pid, null::int, retek_id, designation, brand, brand_code, diffusion, axe, famille,
-         qty, amount_ttc, promo_flag, 'pbi:'||batch from raw.pbi_line
-  where ticket_id not in (select ticket_id from d)
-  qualify batch = min(batch) over (partition by ticket_id)
+         qty, amount_ttc, promo_flag, 'pbi:'||batch from raw.pbi_line x
+  semi join (select * from keep where kind = 'pbi') k on k.ticket_id = x.ticket_id and k.batch = x.batch
+  anti join (select ticket_id from keep where kind = 'asw') a on a.ticket_id = x.ticket_id
 )
 select *, case when promo_flag = -1 or amount_ttc < 0 and qty >= 0 then 'discount' when qty < 0 then 'return'
                when amount_ttc = 0 then 'free' else 'sale' end line_type,
@@ -80,9 +84,13 @@ union all select distinct card_pid, 'card_pid', card_pid from core.transaction w
 
 create or replace table core.customer as
 with t as (select card_pid, count(*) tickets, min(txn_date) first_seen, max(txn_date) last_seen, sum(net) net
-           from core.transaction where card_pid is not null group by 1)
+           from core.transaction where card_pid is not null group by 1),
+-- staff and professional cards: judged on their busiest quarter, so the rule does not tighten as more history is loaded
+busy as (select card_pid, max(n) max_quarter from (select card_pid, date_trunc('quarter', txn_date) q, count(*) n from core.transaction
+         where card_pid is not null group by all) group by 1)
 select coalesce(c.card_pid, t.card_pid) customer_key, c.crm_user_id, c.crm_customer_id, c.rfm_status, c.preferred_store,
   t.tickets, t.first_seen, t.last_seen, t.net, c.card_pid is not null in_crm,
-  coalesce(t.tickets, 0) >= :STAFF_TICKETS: is_staff_or_pro
+  coalesce(busy.max_quarter, 0) >= :STAFF_TICKETS: is_staff_or_pro
 from (select * from raw.crm_customer where card_pid is not null qualify row_number() over (partition by card_pid order by crm_user_id) = 1) c
-full join t on c.card_pid = t.card_pid;
+full join t on c.card_pid = t.card_pid
+left join busy on busy.card_pid = t.card_pid;
