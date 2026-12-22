@@ -7,17 +7,19 @@ cross-retailer benchmarks sit on top.
 
 | Layer | Status | Where |
 |---|---|---|
-| Purchase (till extracts) | Live: back-office CSV + daily xlsx | `src/beautyintel/ingest/asw.py`, `pbi.py` |
+| Purchase (till extracts) | Live: back-office CSV + daily xlsx (any size, over several sheets). Weeks extracted with promotion tickets only are compared like for like | `src/beautyintel/ingest/asw.py`, `pbi.py` |
 | CRM | Live: customer CSV (Insider format, mappable). Insider push built, awaiting key | `ingest/crm.py`, `connectors/insider.py` |
 | Product | Live from till designations; Beauty PIM feed to connect | `sql/canonical.sql` (`core.variant`) |
-| Decisions | Christmas comeback, replenish, win back, 10% holdout | `sql/decisions.sql` |
+| Decisions | Second visit, Christmas comeback, replenish, win back; ranked by expected sales over the whole purchase history, 10% holdout | `sql/decisions.sql` |
 | Activation | CRM audience CSV, holdout list, per-store staff lists, decision log | `pipeline.export` |
 | Measurement | Test vs holdout buy rate, 95% interval, incremental revenue | `pipeline.measure` |
 | Web analytics (GA4) | Live through Supermetrics: Website page refreshes in the app; batch snapshot via `bi ga4-snapshot` | `connectors/ga4_supermetrics.py`, `web/` |
 | Paid media | Meta Ads and Google Ads exports into `ops.media_daily` | `connectors/media_files.py` |
 | External intelligence | Shared knowledge base (platform admins write) | `kb.py` |
 | Benchmarks | Cohort medians, published only with 3+ retailers | `benchmark.py` |
-| API | Per-tenant API keys and roles | `api/app.py` |
+| Data checks | Missing days, partial weeks, weeks without last year, overlapping extracts | `quality.py` |
+| API | Per-tenant keys and roles, rate limits; reads an aggregates-only file, never the warehouse | `api/app.py`, `serving.py` |
+| Web app | Ten pages, search, assistant. Plain ES modules, no build step | `web/`, data from `bi app-data` |
 
 ## Quick start (synthetic data)
 ```bash
@@ -29,6 +31,8 @@ bi synthetic var/inbox/demo --customers 5000
 bi ingest-asw demo --detail "var/inbox/demo/Detail.csv" --rapport "var/inbox/demo/Rapport IT.csv" --batch demo
 bi ingest-crm demo var/inbox/demo/customers.csv
 bi run demo && bi export demo
+bi app-data demo web/data                     # figures for the web app (git-ignored)
+python3 -m http.server -d web 8000            # http://localhost:8000
 bi key-create demo analyst --label "me"     # prints a key once
 make api                                     # http://localhost:8080/docs
 ```

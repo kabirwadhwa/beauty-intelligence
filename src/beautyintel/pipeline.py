@@ -6,12 +6,14 @@ import re
 from importlib import resources
 from pathlib import Path
 
+from . import control, serving
 from .config import settings
+from .quality import report as quality_report
 from .tenancy import Tenant, connect, get_tenant
 
-DEFAULTS = {"CAMPAIGN": "xmas26", "AS_OF": "null", "HISTORY_END_DAYS": 300, "SEASON_START_DAYS": 386, "BACK_DAYS": 30,
-            "DUE_AHEAD_DAYS": 21, "OVERDUE_MAX_DAYS": 120, "STAFF_TICKETS": 20, "HOLDOUT_PCT": 10, "SPEND_CAP": 1500, "GIFT_SET_SHARE": 0.3,
-            "EXCLUDED_BRAND_CODES": "-1"}
+DEFAULTS = {"CAMPAIGN": "xmas26", "AS_OF": "null", "BACK_DAYS": 30, "LAPSE_DAYS": 180, "SECOND_VISIT_MAX_DAYS": 90,
+            "DUE_AHEAD_DAYS": 21, "OVERDUE_MAX_DAYS": 60, "STAFF_TICKETS": 20, "HOLDOUT_PCT": 10, "SPEND_CAP": 1500, "TICKET_CAP": 500,
+            "GIFT_SET_SHARE": 0.3, "EXCLUDED_BRAND_CODES": "-1"}
 
 
 def params(t: Tenant, override: dict | None = None) -> dict:
@@ -55,8 +57,17 @@ def build(tid: str, override: dict | None = None, log=print) -> dict:
     as_of, camp = con.execute("select as_of, campaign_key from core.run_meta").fetchone()
     n = con.execute("select count(*) from core.recommendation").fetchone()[0]
     con.execute("insert into ops.run_log(as_of, campaign, recommendations) values (?,?,?)", [as_of, camp, n])
+    quality = con.execute("select customers, base_rate, auc, top_decile_lift from core.model_quality").fetchone()
+    checks = quality_report(con)
+    serving.publish(con, tid)
     con.close()
-    return {"as_of": str(as_of), "campaign": camp, "recommendations": n}
+    return {"as_of": str(as_of), "campaign": camp, "recommendations": n,
+            "model": dict(zip(("tested_on", "base_rate", "auc", "top_decile_lift"), quality)), "data_warnings": checks["warnings"]}
+
+
+def lit(path) -> str:
+    """A path as the inside of a SQL string literal."""
+    return str(path).replace("'", "''")
 
 
 def export(tid: str, per_store: int = 25, where: str = "true", label: str | None = None) -> dict:
@@ -74,19 +85,18 @@ def export(tid: str, per_store: int = 25, where: str = "true", label: str | None
     files["crm_audience"] = out / f"{tag}crm_audience_{as_of}.csv"
     con.execute(f"""copy (select crm_user_id, crm_customer_id, action, reason, suggested_product, top_brand brand, rfm_status segment,
         case when store_open then store_code end store_code, round(score,2) priority_score, overall_rank from act where grp='test'
-        order by overall_rank) to '{files['crm_audience']}' (header)""")
+        order by overall_rank) to '{lit(files['crm_audience'])}' (header)""")
     files["holdout"] = out / f"{tag}holdout_{as_of}_DO_NOT_SEND.csv"
-    con.execute(f"copy (select crm_user_id, crm_customer_id, action from act where grp='holdout' order by overall_rank) to '{files['holdout']}' (header)")
+    con.execute(f"copy (select crm_user_id, crm_customer_id, action from act where grp='holdout' order by overall_rank) to '{lit(files['holdout'])}' (header)")
     H, F = Font(bold=True, color="FFFFFF"), PatternFill("solid", fgColor="73234A")
     wb = openpyxl.Workbook(); ws = wb.active; ws.title = "Summary"
     ws.append([f"Store staff contact lists, as of {as_of}. Top {per_store} customers per store. Holdout customers are left out on purpose."]); ws.append([])
-    ws.append(["Store", "Customers to contact", "Christmas comeback", "Replenish", "Win back", "Priority"])
+    ws.append(["Store", "Customers to contact", *[a.replace("_", " ").capitalize() for a in ACTIONS], "Expected sales in 30 days (€)"])
     for c in ws[3]: c.font, c.fill = H, F
-    for r in con.execute("""select store_code, count(*), count(*) filter (where action='christmas_comeback'), count(*) filter (where action='replenish'),
-        count(*) filter (where action='win_back'), round(sum(score)) from act where grp='test' and channel='store' and store_open group by 1 order by 6 desc""").fetchall():
+    for r in con.execute(f"""select store_code, count(*), {', '.join(f"count(*) filter (where action='{a}')" for a in ACTIONS)}, round(sum(score)) from act where grp='test' and channel='store' and store_open group by 1 order by sum(score) desc""").fetchall():
         ws.append(list(r))
     ws2 = wb.create_sheet("Store lists")
-    ws2.append(["Store", "Rank", "CRM customer id", "Segment", "Action", "Why", "Suggest", "Last season spend (€)"])
+    ws2.append(["Store", "Rank", "CRM customer id", "Segment", "Action", "Why", "Suggest", "Past spend (€)"])
     for c in ws2[1]: c.font, c.fill = H, F
     for r in con.execute(f"""select store_code, rn, crm_customer_id, rfm_status, action, reason, suggested_product, past_value from (
         select *, row_number() over (partition by store_code order by score desc, past_value desc) rn from act
@@ -95,32 +105,40 @@ def export(tid: str, per_store: int = 25, where: str = "true", label: str | None
     ws2.auto_filter.ref = ws2.dimensions; ws2.freeze_panes = "A2"
     files["store_lists"] = out / f"{tag}store_lists_{as_of}.xlsx"; wb.save(files["store_lists"])
     files["decision_log"] = out / f"{tag}decision_log_{as_of}.parquet"
-    con.execute(f"copy (select customer_key, action, channel, store_code, grp, score, past_value, as_of from core.recommendation where ({where})) to '{files['decision_log']}' (format parquet)")
+    con.execute(f"copy (select customer_key, action, channel, store_code, grp, score, past_value, as_of from core.recommendation where ({where})) to '{lit(files['decision_log'])}' (format parquet)")
     counts = con.execute("select count(*) filter (where grp='test'), count(*) filter (where grp='holdout') from act").fetchone()
     con.close()
     return {"as_of": as_of, "to_contact": counts[0], "holdout": counts[1], "files": {k: str(v) for k, v in files.items()}}
 
 
-ACTIONS = {"christmas_comeback", "replenish", "win_back"}
-SEGMENTS = {"VIP", "LOYAL", "REGULAR", "ONE-OFFS", "NEW", "LAPSED", "INACTIVE", "(none)"}
+ACTIONS = ("second_visit", "christmas_comeback", "replenish", "win_back")
+SEGMENTS = ("VIP", "LOYAL", "REGULAR", "ONE-OFFS", "NEW", "LAPSED", "INACTIVE", "(none)")
+CHANNELS = ("store", "e-shop")
+BANDS = (1, 2, 3, 4)
+LABEL = re.compile(r"[\w &.'()/+-]{1,60}")   # brand and category names, accents included
 
 
 def audience_where(f: dict) -> str:
-    """Turn an audience request's filters into SQL using only allow-listed values and quoted literals."""
+    """Turn an audience request's filters into SQL using only allow-listed values and quoted literals.
+
+    An unknown value is an error, never ignored: dropping a misspelt segment would widen the audience to everybody."""
     q = lambda s: "'" + str(s).replace("'", "''") + "'"
+    unknown = set(f) - {"actions", "segments", "channels", "bands", "brand", "category", "reachable_only"}
+    if unknown:
+        raise ValueError(f"unknown filter: {', '.join(sorted(unknown))}")
     parts = []
-    acts = [a for a in f.get("actions") or [] if a in ACTIONS]
-    if acts: parts.append(f"action in ({','.join(map(q, acts))})")
-    segs = [s for s in f.get("segments") or [] if s in SEGMENTS]
-    if segs: parts.append(f"rfm_status in ({','.join(map(q, segs))})")
-    chans = [c for c in f.get("channels") or [] if c in ("store", "e-shop")]
-    if chans: parts.append(f"channel in ({','.join(map(q, chans))})")
-    if f.get("brand"):
-        if not re.fullmatch(r"[A-Z0-9 &.'()/+-]{1,60}", f["brand"]): raise ValueError("bad brand")
-        parts.append(f"top_brand = {q(f['brand'])}")
-    if f.get("category"):
-        if not re.fullmatch(r"[A-Z0-9 &.'()/+-]{1,60}", f["category"]): raise ValueError("bad category")
-        parts.append(f"top_axe = {q(f['category'])}")
+    for key, col, allowed in (("actions", "action", ACTIONS), ("segments", "rfm_status", SEGMENTS), ("channels", "channel", CHANNELS), ("bands", "band", BANDS)):
+        vals = f.get(key) or []
+        bad = [v for v in vals if v not in allowed]
+        if bad:
+            raise ValueError(f"unknown {key}: {bad}; use {list(allowed)}")
+        if vals:
+            parts.append(f"{col} in ({','.join(str(v) if key == 'bands' else q(v) for v in vals)})")
+    for key, col in (("brand", "top_brand"), ("category", "top_axe")):
+        if f.get(key):
+            if not LABEL.fullmatch(str(f[key])):
+                raise ValueError(f"bad {key}")
+            parts.append(f"{col} = {q(f[key])}")
     return " and ".join(parts) or "true"
 
 
@@ -129,20 +147,48 @@ def fulfil_request(tid: str, request: dict) -> dict:
     return export(tid, where=audience_where(request.get("filters", {})), label=name)
 
 
+def fulfil_pending(tid: str) -> list[dict]:
+    """Build the files of every waiting request. One bad request is marked failed and does not hold up the others."""
+    with control.connect() as c:
+        todo = c.execute("select id, name, filters from audience_request where tenant = ? and status = 'requested' order by requested_at", [tid]).fetchall()
+    out = []
+    for r in todo:
+        try:
+            res, status = fulfil_request(tid, {"name": r["name"], "filters": json.loads(r["filters"])}), "ready"
+        except Exception as e:
+            res, status = {"error": str(e)}, "failed"
+        with control.connect() as c:
+            c.execute("update audience_request set status = ?, result = ? where id = ?", [status, json.dumps(res), r["id"]])
+        out.append({"id": r["id"], "status": status, **res})
+    return out
+
+
+def request_where(tid: str, request_id: str) -> str:
+    with control.connect() as c:
+        r = c.execute("select filters from audience_request where id = ? and tenant = ?", [request_id, tid]).fetchone()
+    if not r:
+        raise ValueError("no such audience request for this tenant")
+    return audience_where(json.loads(r["filters"]))
+
+
 def measure(tid: str, decision_log: str | Path, days: int = 28) -> list[dict]:
     con = connect(tid, read_only=True)
     rows = con.execute(f"""with d as (select * from read_parquet(?)),
       m as (select max(as_of) a from d),
       p as (select t.card_pid, sum(t.net) net from core.transaction t, m where t.txn_date > m.a and t.txn_date <= m.a + {int(days)} group by 1),
       x as (select d.action, d.grp, count(*) n, avg((p.card_pid is not null)::int) rate, avg(coalesce(p.net,0)) rev,
-                   var_samp((p.card_pid is not null)::int) vr from d left join p on p.card_pid = d.customer_key group by all)
+                   var_samp((p.card_pid is not null)::int) vr, var_samp(coalesce(p.net,0)) vn from d left join p on p.card_pid = d.customer_key group by all)
       select t.action, t.n test_n, h.n holdout_n, t.rate test_rate, h.rate holdout_rate, t.rate - h.rate uplift,
         1.96 * sqrt(t.vr / t.n + h.vr / h.n) ci95, t.rev - h.rev incr_rev_per_customer, (t.rev - h.rev) * t.n incremental_revenue,
+        1.96 * sqrt(t.vn / t.n + h.vn / h.n) * t.n incremental_revenue_ci95,
         (select max(txn_date) from core.transaction) - (select a from m) days_observed
       from x t join x h on t.action = h.action and t.grp = 'test' and h.grp = 'holdout' order by 1""", [str(decision_log)]).fetchall()
-    cols = ["action", "test_n", "holdout_n", "test_rate", "holdout_rate", "uplift", "ci95", "incr_rev_per_customer", "incremental_revenue", "days_observed"]
+    cols = ["action", "test_n", "holdout_n", "test_rate", "holdout_rate", "uplift", "ci95", "incr_rev_per_customer", "incremental_revenue", "incremental_revenue_ci95", "days_observed"]
     con.close()
-    return [dict(zip(cols, r)) for r in rows]
+    out = [dict(zip(cols, r)) for r in rows]
+    for r in out:  # say it in words, so nobody reads noise as lift
+        r["significant"] = r["ci95"] is not None and abs(r["uplift"]) > r["ci95"]
+    return out
 
 
 def set_usage_override(tid: str, axe: str, famille: str | None, days: int | None, by: str = "") -> None:
