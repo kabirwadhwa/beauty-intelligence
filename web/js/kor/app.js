@@ -86,6 +86,7 @@ function answer() {
     wait(t) { say.replaceChildren(...(t ? [h('p', { class: 'note' }, t)] : [])); },
     emit(d) { blocks.push(d); const near = END(); out.append(block(d)); if (near) down(); },
     stream(t, round) { if (round !== this.round) { this.round = round; cut = 0; } all = t; const near = END(); say.replaceChildren(...markdown(t.slice(cut).replace(/\n?\**CONTINUE\**\.?\s*$/, ''))); if (near) down(); },
+    by: (m) => { how.hidden = false; how.firstChild.textContent = `${how.firstChild.textContent || 'How I got this'}, ${m.replace('claude-', 'Claude ').replace('opus-', 'Opus ').replace(/(\d)-(\d)/, '$1.$2')}`; },
     final: (t) => t.slice(cut), end(text, note) { say.replaceChildren(...markdown(text), ...(note ? [h('p', { class: 'note' }, note)] : [])); how.open = false; how.firstChild.textContent = trail.length ? `How I got this (${trail.length} step${trail.length > 1 ? 's' : ''})` : ''; how.hidden = !trail.length; if (text && !el.querySelector('.fix')) el.append(h('button', { type: 'button', class: 'mini fix', onclick: () => { box.value = 'Correction: '; grow(); box.focus(); } }, 'Correct KOR')); } };
 }
 function old(t) { if (t.role === 'user') return h('article', { class: 'q' }, t.text); const a = answer(); (t.trail || []).forEach((s) => { const x = a.step(s.label, s.src); s.ok === false ? x.fail(s.out) : x.done(s.out); }); (t.blocks || []).forEach((b) => a.emit(b)); a.end(t.text); return a.el; }
@@ -100,7 +101,7 @@ async function send(q) {
     if (!up) { a.wait('Loading the sales data. Your question runs as soon as it is here.'); await Promise.race([begun, new Promise((_, no) => ctl.signal.addEventListener('abort', () => no({ code: 'cancelled' })))]); a.wait(''); if (!up) throw { code: 'no_data', message: health.error }; status(''); }
     if (!sample) throw { code: 'no_claude' };
     const r = await agent.ask({ sample, turns: past, message: q || 'Look at the attached image and do what it calls for.', context, notes, images, tier: $('depth').value, signal: ctl.signal, onText: (t, n) => a.stream(t, n) });
-    a.end(r.text, r.truncated ? 'The answer was cut short. Ask for the rest.' : ''); chat.turns.push({ role: 'assistant', text: r.text, blocks: a.blocks, trail: a.trail });
+    health.model = r.model || 'not reported'; a.end(r.text, r.truncated ? 'The answer was cut short. Ask for the rest.' : ''); if (r.model) a.by(r.model); chat.turns.push({ role: 'assistant', text: r.text, blocks: a.blocks, trail: a.trail });
   } catch (e) {
     const code = e?.code, part = e?.text ? a.final(e.text) : ''; if (code === 'cancelled') a.end(part || 'Stopped.'); else { a.end(part, code === 'no_data' ? `Your sales data could not be loaded, so nothing was asked. ${e.message || ''} Press Send to try again.` : WHY[code] || 'Something went wrong: ' + (e?.message || code || e)); box.value = q; edits = sentEdits.concat(edits); }
     chat.turns.push({ role: 'assistant', text: part || '(stopped before an answer)', blocks: a.blocks, trail: a.trail, failed: String(code || e?.message || 'error').slice(0, 200) }); mark('failed answer', { why: String(code || '') + ' ' + String(e?.message || '').slice(0, 200) });
@@ -126,19 +127,47 @@ function marked(q, text) {
   return !!line && (q.expect || []).every(([v, margin]) => got.some((g) => Math.abs(Math.abs(g) - Math.abs(v)) <= margin)) && (!q.say || new RegExp(q.say, 'i').test(text));
 }
 $('exam').onclick = async () => {
-  if (busy || loading) return; await load(); $('start').hidden = true; const ctl = new AbortController(), rows = [], out = h('div', { class: 'blocks' }); busy = ctl; $('go').textContent = 'Stop'; let paper = [], stopped = '';
+  if (busy || loading) return; await load(); $('start').hidden = true; const ctl = new AbortController(), rows = [], out = h('div', { class: 'blocks' }); busy = ctl; $('go').textContent = 'Stop'; let paper = [], stopped = '', seen = '';
   try {
     await begun; if (!up) throw new Error(health.error || 'The sales data is not loaded.'); if (!sample) throw new Error(WHY.no_claude);
     paper = JSON.parse(new TextDecoder().decode(await project.read('beauty-intel/employee/exam.json'))).questions;
     for (const q of paper) {
       const a = answer(); run = a; log.append(h('article', { class: 'q' }, `${rows.length + 1} of ${paper.length}: ${q.ask}`), a.el); down(); agent.log = [];
       const r = await agent.ask({ sample, turns: [], message: `${q.ask}\n\nThis is an exam question: answer in two sentences at most and make no file. End with a line that starts with RESULT: and holds only the figures asked for, separated by semicolons. Write RESULT: none when the data cannot answer.`, context: '', notes, tier: $('depth').value, signal: ctl.signal, onText: (t, n) => a.stream(t, n) });
-      a.end(r.text); rows.push({ name: q.name, ok: marked(q, r.text), right: q.right, got: (r.text.match(/RESULT:([^\n]*)/i)?.[1] || 'no result line').trim().slice(0, 120) });
+      seen = r.model; a.end(r.text); rows.push({ name: q.name, ok: marked(q, r.text), right: q.right, got: (r.text.match(/RESULT:([^\n]*)/i)?.[1] || 'no result line').trim().slice(0, 120) });
     }
   } catch (e) { stopped = e?.code === 'cancelled' ? 'Stopped.' : WHY[e?.code] || e?.message || String(e?.code || e); }
   finally { busy = null; run = null; agent.log = []; $('go').textContent = 'Send'; }
-  const good = rows.filter((x) => x.ok).length; log.append(out); if (rows.length) { out.append(table(['Question', 'Right answer', 'KOR', 'Mark'], rows.map((x) => [x.name, x.right, x.got, x.ok ? 'Right' : 'Wrong']), { title: `Exam: ${good} of ${rows.length} right` })); marks = { kind: 'exam', at: Date.now(), of: paper.length, rows }; keep.set('exam', marks).catch(() => {}); score(); }
+  const good = rows.filter((x) => x.ok).length; log.append(out); if (rows.length) { out.append(table(['Question', 'Right answer', 'KOR', 'Mark'], rows.map((x) => [x.name, x.right, x.got, x.ok ? 'Right' : 'Wrong']), { title: `Exam: ${good} of ${rows.length} right` })); marks = { kind: 'exam', at: Date.now(), of: paper.length, model: seen, rows }; keep.set('exam', marks).catch(() => {}); score(); }
   if (stopped) out.append(h('p', { class: 'bad' }, stopped)); down();
+};
+/** The blind test: open questions that Claude already answered in the project chat. KOR answers the same ones out of sight, then both answers are shown in a random order without names, and the person picks. */
+$('blind').onclick = async () => {
+  if (busy || loading) return; await load(); $('start').hidden = true;
+  const ctl = new AbortController(), picks = [], end = h('div', { class: 'blocks' }), wait = h('p', { class: 'note' }); let paper = [], done = false, model = '', stopped = ''; busy = ctl; $('go').textContent = 'Stop';
+  log.append(h('p', {}, 'Both answers to each question come from the same data. One is from KOR, one from Claude in the project chat. Pick the one you would use.'), wait, end); down();
+  const total = () => {
+    if (!done || !picks.length || picks.some((p) => !p.pick)) return; const n = (w) => picks.filter((p) => p.pick === w).length;
+    end.append(table(['Question', 'You picked'], picks.map((p) => [p.name, p.pick === 'same' ? 'Same' : p.pick]), { title: `KOR ${n('KOR')}, Claude ${n('Claude')}, same ${n('same')}` })); down();
+    keep.set('blind', JSON.parse(JSON.stringify({ kind: 'blind', at: Date.now(), model, picks }))).catch(() => {});
+  };
+  const pair = (q, mine, i) => {
+    const row = { name: q.name, pick: null, kor: { text: mine.text, blocks: mine.blocks.map((b) => b.rows ? { ...b, rows: b.rows.slice(0, 30) } : b) } }, two = [['KOR', mine], ['Claude', q]]; if (Math.random() < .5) two.reverse(); picks.push(row);
+    const names = two.map((t) => t[0]), cards = two.map(([, x], l) => { const a = answer(); x.blocks.forEach((b) => a.emit(b)); a.end(x.text); a.el.querySelector('.fix')?.remove(); return h('div', { class: 'side' }, h('h3', {}, `Answer ${'AB'[l]}`), a.el); }), vote = h('div', { class: 'vote' });
+    const pick = (w) => { if (row.pick) return; row.pick = w; vote.replaceChildren(h('b', {}, w === 'same' ? 'Same' : `You picked ${w}`), ` A was ${names[0]}, B was ${names[1]}.`); total(); };
+    for (const [t, w] of [['A is better', names[0]], ['B is better', names[1]], ['Same', 'same']]) vote.append(h('button', { type: 'button', onclick: () => pick(w) }, t));
+    wait.before(h('article', { class: 'q' }, `${i + 1} of ${paper.length}: ${q.ask}`), h('div', { class: 'pair' }, ...cards), vote);
+  };
+  try {
+    await begun; if (!up) throw new Error(health.error || 'The sales data is not loaded.'); if (!sample) throw new Error(WHY.no_claude);
+    paper = JSON.parse(new TextDecoder().decode(await project.read('beauty-intel/employee/blind.json'))).questions;
+    for (const [i, q] of paper.entries()) {
+      wait.textContent = `KOR is working on question ${i + 1} of ${paper.length}. Each one can take a few minutes.`; const a = answer(); run = a; agent.log = [];
+      const r = await agent.ask({ sample, turns: [], message: `${q.ask}\n\nAnswer here in the chat, make no file.`, context: '', notes, tier: 'complex', signal: ctl.signal, onText: (t, n) => a.stream(t, n) });
+      a.end(r.text); model = r.model; pair(q, { text: r.text, blocks: a.blocks }, i);
+    }
+  } catch (e) { stopped = e?.code === 'cancelled' ? 'Stopped.' : WHY[e?.code] || e?.message || String(e?.code || e); }
+  finally { busy = null; run = null; agent.log = []; $('go').textContent = 'Send'; done = true; wait.textContent = stopped || 'KOR has answered every question. Your score appears here once you have picked an answer for each.'; total(); }
 };
 let marks = null;
 function score() { $('score').textContent = marks ? `Last exam: ${marks.rows.filter((x) => x.ok).length} of ${marks.rows.length} right, ${new Date(marks.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}.` : 'The exam asks KOR questions whose answers are known, and marks them. It uses your Claude plan.'; }

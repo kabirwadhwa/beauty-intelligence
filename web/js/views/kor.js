@@ -26,6 +26,7 @@ const FRAME = `<link rel="stylesheet" href="js/kor/kor.css">
       <div id="learn"></div>
       <button type="button" id="test" class="mini">Check that KOR works: 4 test requests</button>
       <button type="button" id="exam" class="mini">Run the exam</button>
+      <button type="button" id="blind" class="mini">KOR or Claude? Blind test</button>
       <p id="score" class="note"></p>
     </div>
     <p id="status" role="status">Starting…</p>
