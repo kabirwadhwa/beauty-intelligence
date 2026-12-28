@@ -1,69 +1,46 @@
-/* Website: GA4 snapshot, with a live refresh through the viewer's Supermetrics connector. */
-import { $, h, td, kpi, chg, nf, n0, nS, eur, eurS, pct, pctS, fdate, wday, addD, today, brandName, segmented } from '../core.js';
+/* Website: Google Analytics 4, with a live refresh through the viewer's Supermetrics connector. */
+import { h, chg, n0, nS, eur, eurS, pct, pctS, share, fdate, fdateY, wday, addD, today, brandName, nf } from '../core.js';
 import { columns } from '../charts.js';
 import { web } from '../data.js';
+import { page, grid, small, choice } from '../ui.js';
+import { TABS } from './crm.js';
 
-const SM = 'Supermetrics Marketing Analytics', CHGRP = 'c_sessioncustomchannelgroup_7817555240';
-const WE = { bs: 'v' };
-const cvr = (tx, s) => s ? (tx / s * 100).toFixed(2) + '%' : '—';
+const SM = 'Supermetrics Marketing Analytics', CHGRP = 'c_sessioncustomchannelgroup_7817555240', WE = { tab: 'ch' };
+const cv = (tx, s) => s ? (tx / s * 100).toFixed(2) + '%' : '—';
+let P, T;
 export async function init() {
-  const W = await web();
-  if (!W) { $('#we-title').textContent = 'No website data yet'; $('#we-lede').textContent = 'Run `bi ga4-snapshot`, or connect Supermetrics and refresh.'; return; }
-  WE.W = W; drawWeb();
-  segmented($('#we-bs'), WE.bs, (v) => { WE.bs = v; drawBrands(); });
-  $('#we-fresh').textContent = `Snapshot pulled from GA4 through Supermetrics, data to ${fdate(W.as_of)} ${W.as_of.slice(0, 4)}.`;
+  P = page('marketing-web', 'Marketing', TABS); WE.W = await web(); if (!WE.W) { P.set({ say: 'No website data loaded yet.' }); return; }
+  T = grid(P.table, { title: 'Breakdown', key: 'k', search: 'Search', file: () => `website_${WE.tab}.csv` });
   try { WE.mcp = await window.claude.use('mcp'); } catch { WE.mcp = null; }
-  if (WE.mcp) { const b = $('#we-refresh'); b.hidden = false; b.addEventListener('click', refreshWeb); }
+  draw();
 }
-function drawWeb() {
-  const W = WE.W, d = W.daily, S = (k) => d.reduce((a, r) => a + (r[k] || 0), 0);
-  const T = { s: S('s'), tx: S('tx'), rev: S('rev'), atc: S('atc') }, L = { s: S('s_ly'), tx: S('tx_ly'), rev: S('rev_ly'), atc: S('atc_ly') };
-  const dr = pct(T.rev, L.rev), last = d[d.length - 1].d;
-  $('#we-kick').textContent = `Website · Google Analytics 4 · ${fdate(d[0].d)} – ${fdate(last)} ${last.slice(0, 4)}`;
-  const dS = pct(T.s, L.s), dC = pct(T.tx / T.s, L.tx / L.s), dA = pct(T.rev / T.tx, L.rev / L.tx), lead = [['traffic', dS], ['conversion', dC], ['basket', dA]].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0][0];
-  $('#we-title').textContent = `Online sales are ${dr < 0 ? 'down' : 'up'} ${Math.abs(dr).toFixed(0)}% this season, ` + (lead === 'traffic' ? `driven by ${dS < 0 ? 'fewer' : 'more'} visits, not conversion` : lead === 'conversion' ? `driven by ${dC < 0 ? 'weaker' : 'stronger'} conversion` : `driven by a ${dA < 0 ? 'smaller' : 'bigger'} basket`);
-  const ch = [...W.channels].filter((c) => c.rev_ly != null).sort((a, b) => (a.rev - a.rev_ly) - (b.rev - b.rev_ly));
-  const worst = ch.slice(0, 3).map((c) => `${c.ch} ${eurS(c.rev - c.rev_ly)}`).join(', ');
-  $('#we-lede').textContent = `${eurS(T.rev)} of e-shop revenue from ${nS(T.s)} sessions, against ${eurS(L.rev)} on the same weekdays of 2025. Conversion was ${cvr(T.tx, T.s)} (${cvr(L.tx, L.s)} last year) and the average order €${(T.rev / T.tx).toFixed(0)} (€${(L.rev / L.tx).toFixed(0)}). Biggest gaps: ${worst}.`;
-  $('#we-kpis').replaceChildren(
-    kpi('Online revenue', eurS(T.rev), [chg(dr), ' vs ', eurS(L.rev)], 'act'), kpi('Sessions', nS(T.s), [chg(pct(T.s, L.s)), ' vs ', nS(L.s)]),
-    kpi('Orders', nS(T.tx), [chg(pct(T.tx, L.tx)), ' vs ', nS(L.tx)]), kpi('Conversion', cvr(T.tx, T.s), 'last year ' + cvr(L.tx, L.s)),
-    kpi('Average order', '€' + (T.rev / T.tx).toFixed(0), [chg(pct(T.rev / T.tx, L.rev / L.tx)), ' vs €' + (L.rev / L.tx).toFixed(0)]));
-  const ph = (a, b) => { const r = d.filter((x) => x.d >= a && x.d <= b); if (!r.length) return null; const t = r.reduce((o, x) => o + x.rev, 0), l = r.reduce((o, x) => o + (x.rev_ly || 0), 0); return pct(t, l); };
-  const last6 = d.slice(-6), l6 = ph(last6[0].d, last);
-  $('#we-phase').textContent = `The last six days ran at ${pctS(l6)} on last year (${fdate(last6[0].d)} to ${fdate(last)}), after ${pctS(ph(d[0].d, addD(last6[0].d, -1)))} over the season before it.`;
-  $('#we-ch tbody').replaceChildren(...[...W.channels].sort((a, b) => b.rev - a.rev).map((c) => h('tr', {}, td(c.ch), td(nS(c.s), 'n'), h('td', { class: 'n' }, chg(pct(c.s, c.s_ly))), td(cvr(c.tx, c.s), 'n'), td(c.s_ly ? cvr(c.tx_ly, c.s_ly) : '—', 'n'), td(eurS(c.rev), 'n'), h('td', { class: 'n' }, chg(pct(c.rev, c.rev_ly))), h('td', { class: 'n' }, h('span', { class: c.rev_ly == null ? '' : c.rev >= c.rev_ly ? 'up' : 'down' }, c.rev_ly == null ? '—' : (c.rev >= c.rev_ly ? '+' : '') + eurS(c.rev - c.rev_ly))))));
-  drawBrands(); drawWebCRM(); drawWebChart();
-  $('#we-dev tbody').replaceChildren(...W.devices.map((r) => h('tr', {}, td(`${r.dev[0].toUpperCase() + r.dev.slice(1)}, ${r.vis}`), td(nS(r.s), 'n'), td(r.s ? (r.atc / r.s * 100).toFixed(1) + '%' : '—', 'n'), td(cvr(r.tx, r.s), 'n'), td(eurS(r.rev), 'n'))));
-  $('#we-city tbody').replaceChildren(...W.cities.slice(0, 15).map((r) => h('tr', {}, td(r.city), td(nS(r.s), 'n'), td(cvr(r.tx, r.s), 'n'), td(eurS(r.rev), 'n'))));
-  const mo = Object.fromEntries(W.monthly.map((r) => [r.m, r])), MN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  $('#we-mo tbody').replaceChildren(...[...W.monthly].reverse().map((r) => { const ly = mo[(+r.m.slice(0, 4) - 1) + r.m.slice(4)], dm = r.m === last.slice(0, 7) ? d.filter((x) => x.d.startsWith(r.m)) : null, part = dm && dm.length ? { t: dm.reduce((a, x) => a + x.rev, 0), l: dm.reduce((a, x) => a + (x.rev_ly || 0), 0) } : null; return h('tr', {}, td(MN[+r.m.slice(5) - 1] + ' ' + r.m.slice(0, 4) + (r.m === last.slice(0, 7) ? ' (to ' + +last.slice(8) + ')' : '')), td(nS(r.s), 'n'), td(nS(r.u), 'n'), td(nS(r.tx), 'n'), td(cvr(r.tx, r.s), 'n'), td(eurS(r.rev), 'n'), h('td', { class: 'n' }, part ? chg(pct(part.t, part.l)) : ly ? chg(pct(r.rev, ly.rev)) : '—')); }));
-  const co = W.channels.reduce((a, c) => ({ t: a.t + (c.co || 0), l: a.l + (c.co_ly || 0) }), { t: 0, l: 0 });
-  $('#we-track').textContent = `Tracking check: GA4 counts ${pctS(pct(co.t, co.l))} checkouts on last year while orders moved only ${pctS(pct(T.tx, L.tx))}. The begin_checkout event changed during 2026, so checkout-based funnels are not comparable year on year; use add-to-cart and orders. Some brands are also logged under two spellings (for example "YVES SAINT LAURENT" and "Yves Saint Laurent"); the app merges them.`;
+function draw(state) {
+  const W = WE.W, d = W.daily, S = (k) => d.reduce((a, r) => a + (r[k] || 0), 0), t = { s: S('s'), tx: S('tx'), rev: S('rev') }, l = { s: S('s_ly'), tx: S('tx_ly'), rev: S('rev_ly') }, last = d.at(-1).d;
+  const dS = pct(t.s, l.s), dC = pct(t.tx / t.s, l.tx / l.s), dA = pct(t.rev / t.tx, l.rev / l.tx), lead = [[dS, dS < 0 ? 'fewer visits' : 'more visits'], [dC, dC < 0 ? 'weaker conversion' : 'better conversion'], [dA, dA < 0 ? 'a smaller basket' : 'a bigger basket']].sort((a, b) => Math.abs(b[0]) - Math.abs(a[0]))[0][1];
+  const ch = W.channels.filter((c) => c.rev_ly != null).sort((a, b) => (a.rev - a.rev_ly) - (b.rev - b.rev_ly)), B = W.brands.filter((r) => r.v >= 20000), k = (r) => r.v ? r.rev / r.v * 1000 : 0, med = B.map(k).sort((a, b) => a - b)[B.length >> 1], look = [...B].sort((a, b) => b.v * Math.max(0, med - k(b)) - a.v * Math.max(0, med - k(a)))[0];
+  const st = h('span', { class: 'muted', role: 'status' }, state || `Data to ${fdateY(W.as_of)}.`), b = WE.mcp && h('button', { type: 'button', class: 'ghost', onclick: () => refresh(b, st) }, 'Refresh from Google Analytics');
+  P.set({
+    period: `${fdate(d[0].d)} – ${fdateY(last)}`, tools: [b, st].filter(Boolean), ask: 'Why are online sales down this season? Split traffic, conversion and basket by channel and brand against last year, and give me three things to fix.',
+    say: `Online sales are ${pctS(pct(t.rev, l.rev))} on last year, mostly because of ${lead}.`,
+    kpis: [['Online sales', eurS(t.rev), [chg(pct(t.rev, l.rev)), ' vs ', eurS(l.rev)]], ['Visits', nS(t.s), [chg(dS), ' vs ', nS(l.s)]], ['Conversion', cv(t.tx, t.s), 'last year ' + cv(l.tx, l.s)], ['Average order', '€' + (t.rev / t.tx).toFixed(0), [chg(dA), ' vs €' + (l.rev / l.tx).toFixed(0)]]],
+    chart: { title: 'Online sales by day', key: [['k-ty', 'This year'], ['k-ly', 'Same weekday last year']], draw: (x) => columns(x, d.map((r) => ({ x: fdate(r.d), v: r.rev, ref: r.rev_ly, tip: `${wday(r.d)} ${fdate(r.d)}: ${eur(r.rev)} · ${nf.format(r.tx)} orders · ${nS(r.s)} visits${r.rev_ly ? ` · last year ${eur(r.rev_ly)} (${pctS(pct(r.rev, r.rev_ly))})` : ''}` })), { label: 'Daily online sales against the same weekday last year' }) },
+    todo: { rows: [{ t: `Win back ${ch[0].ch} traffic`, s: `The biggest loss of all channels: visits ${pctS(pct(ch[0].s, ch[0].s_ly))}.`, v: eurS(ch[0].rev - ch[0].rev_ly), ask: `Online sales from ${ch[0].ch} fell against last year. Find out why: landing pages, devices, brands, dates.`, go: 'Ask KOR why' }, look && { t: `${brandName(look.b)} is looked at, not bought`, s: `${nS(look.v)} product views, €${k(look).toFixed(0)} of sales per 1,000 against €${med.toFixed(0)} for most brands. Check price and stock online.` }].filter(Boolean) },
+    how: [['Source', 'Google Analytics 4 through Supermetrics. An order goes to the last click before it.'], ['Last year', 'Same weekdays of 2025. Channels use your own grouping.'], ['Against the tills', 'Google Analytics sees about two thirds of e-shop sales.'], ['Product views', 'They fell more than visits, so part of the drop may be tracking.']],
+  });
+  table();
 }
-function drawWebChart() {
-  columns($('#we-chart'), WE.W.daily.map((r) => ({ x: fdate(r.d), v: r.rev, ref: r.rev_ly, tip: `${wday(r.d)} ${fdate(r.d)}: ${eur(r.rev)} · ${nf.format(r.tx)} orders · ${nS(r.s)} sessions${r.rev_ly ? ` · last year ${eur(r.rev_ly)} (${pctS(pct(r.rev, r.rev_ly))})` : ''}` })), { label: 'Daily online revenue against the same weekday last year' });
+function table() {
+  const W = WE.W, tab = WE.tab, N = (k, l, f) => ({ k, l, n: 1, f: (r) => f(r[k]) }), D = (k, l) => ({ k, l, n: 1, f: (r) => r[k] == null ? '—' : chg(r[k]), raw: (r) => r[k] == null ? '' : r[k].toFixed(1) + '%' }), C = (k, l) => N(k, l, (v) => v == null ? '—' : (v * 100).toFixed(2) + '%');
+  const V = {
+    ch: [W.channels.map((c) => ({ k: c.ch, s: c.s, ds: pct(c.s, c.s_ly), cv: c.s ? c.tx / c.s : null, cl: c.s_ly ? c.tx_ly / c.s_ly : null, rev: c.rev, dr: pct(c.rev, c.rev_ly), gap: c.rev_ly == null ? null : c.rev - c.rev_ly })), [{ k: 'k', l: 'Channel' }, N('s', 'Visits', nS), D('ds', 'Change'), C('cv', 'Conversion'), C('cl', 'Last year'), N('rev', 'Sales', eurS), D('dr', 'Change '), N('gap', 'Difference', eurS)], 'channels'],
+    br: [W.brands.filter((r) => r.v >= 20000).map((r) => ({ k: brandName(r.b), v: r.v, dv: r.v_ly ? pct(r.v, r.v_ly) : null, u: r.u, rev: r.rev, dr: r.rev_ly ? pct(r.rev, r.rev_ly) : null, per: r.rev / r.v * 1000 })), [{ k: 'k', l: 'Brand' }, N('v', 'Product views', nS), D('dv', 'Change'), N('u', 'Units', n0), N('rev', 'Sales', eurS), D('dr', 'Change '), N('per', '€ per 1,000 views', (v) => '€' + v.toFixed(0))], 'brands'],
+    crm: [W.campaigns.map((c, i) => ({ k: c.name, i, ch: { email: 'Email', sms: 'SMS', push: 'Push', trigger: 'Automation' }[c.ch], s: c.s, tx: c.tx, rev: c.rev, ins: c.ins_rev, x: c.ins_rev && c.rev ? c.ins_rev / c.rev : null, d: c.ins_d })), [{ k: 'k', l: 'Campaign', f: (r) => small(r.k, [r.ch, r.d && 'sent ' + fdate(r.d)].filter(Boolean).join(' · ')) }, N('s', 'Visits', nS), N('tx', 'Orders', n0), N('rev', 'Sales, Google Analytics', eurS), N('ins', 'Sales, Insider', eurS), N('x', 'Insider ÷ Google', (v) => v == null ? '—' : v.toFixed(1) + '×')], 'campaigns'],
+    dev: [W.devices.map((r) => ({ k: `${r.dev[0].toUpperCase() + r.dev.slice(1)}, ${r.vis}`, s: r.s, a: r.s ? r.atc / r.s : null, cv: r.s ? r.tx / r.s : null, rev: r.rev })), [{ k: 'k', l: 'Device and visitor' }, N('s', 'Visits', nS), N('a', 'Added to cart', (v) => share(v, 1)), C('cv', 'Conversion'), N('rev', 'Sales', eurS)], 'rows'],
+    city: [W.cities.map((r) => ({ k: r.city, s: r.s, cv: r.s ? r.tx / r.s : null, rev: r.rev })), [{ k: 'k', l: 'City' }, N('s', 'Visits', nS), C('cv', 'Conversion'), N('rev', 'Sales', eurS)], 'cities'],
+    mo: [(() => { const m = Object.fromEntries(W.monthly.map((r) => [r.m, r])), last = W.daily.at(-1).d; return W.monthly.map((r) => { const y = m[(+r.m.slice(0, 4) - 1) + r.m.slice(4)], p = r.m === last.slice(0, 7) ? W.daily.filter((x) => x.d.startsWith(r.m)) : null, g = (k) => p.reduce((a, x) => a + (x[k] || 0), 0); return { k: r.m, s: r.s, tx: r.tx, cv: r.s ? r.tx / r.s : null, rev: r.rev, dr: p?.length ? pct(g('rev'), g('rev_ly')) : y ? pct(r.rev, y.rev) : null }; }); })(), [{ k: 'k', l: 'Month', f: (r) => new Date(r.k + '-15').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }) }, N('s', 'Visits', nS), N('tx', 'Orders', n0), C('cv', 'Conversion'), N('rev', 'Sales', eurS), D('dr', 'Change')], 'months'] }[tab];
+  T.set(V[0], { cols: V[1], sort: tab === 'mo' ? 'k' : 'rev', dir: -1, o: { key: null, many: V[2], one: V[2].replace(/ies$/, 'y').replace(/s$/, ''), text: (r) => r.k, tools: [choice('Break down by', [['ch', 'Channels'], ['br', 'Brands'], ['crm', 'CRM links'], ['dev', 'Devices'], ['city', 'Cities'], ['mo', 'Months']], tab, (v) => { WE.tab = v; table(); })] } });
 }
-function drawBrands() {
-  const B = WE.W.brands.filter((r) => r.v >= 20000), k = WE.bs;
-  const rpk = (r) => r.v ? r.rev / r.v * 1000 : 0, med = [...B].map(rpk).sort((a, b) => a - b)[B.length >> 1];
-  const key = { v: (r) => r.v, gap: (r) => r.v * Math.max(0, med - rpk(r)), drop: (r) => r.v_ly ? r.v_ly - r.v : -1e12 }[k];
-  const rows = [...B].sort((a, b) => key(b) - key(a)).slice(0, 40);
-  $('#we-bnote').textContent = k === 'gap' ? `Brands with many product views but online revenue per 1,000 views below the median (€${med.toFixed(0)}). People research these online; push them in store and in CRM with the product they looked at.` : k === 'drop' ? 'Brands that lost the most product views on last year. Fewer views usually means less traffic sent to them, not weaker interest in store.' : `${WE.W.window.ty.map(fdate).join(' – ')}, against the same weekdays of 2025. Brands below 20,000 views are left out. Product views fell more than sessions, so part of the drop may be tracking of view_item, not interest.`;
-  $('#we-br tbody').replaceChildren(...rows.map((r) => h('tr', {}, td(brandName(r.b)), td(nS(r.v), 'n'), h('td', { class: 'n' }, r.v_ly ? chg(pct(r.v, r.v_ly)) : '—'), td(n0(r.u), 'n'), td(eurS(r.rev), 'n'), h('td', { class: 'n' }, r.rev_ly ? chg(pct(r.rev, r.rev_ly)) : '—'), td('€' + rpk(r).toFixed(0), 'n'))));
-}
-function drawWebCRM() {
-  const C = WE.W.campaigns, j = C.filter((c) => c.ins_rev != null && c.ins_rev > 0), g = j.reduce((a, c) => a + c.rev, 0), i = j.reduce((a, c) => a + c.ins_rev, 0);
-  const crm = WE.W.channels.find((c) => c.ch === 'CRM') || WE.crm0; WE.crm0 = crm; const stale = C.filter((c) => c.stale).sort((a, b) => b.s - a.s);
-  $('#we-crmnote').textContent = `GA4 gives an order to the last click before it, online only. Insider counts orders after any click within its window, and includes store purchases where the card is known. The two will never match, but the ratio tells you which campaigns live on store sales and which only on the e-shop. ${j.length} of the top ${C.length} Insider campaigns in GA4 could be matched by name.`;
-  $('#we-crmkpis').replaceChildren(!crm ? null : kpi('CRM channel in GA4', eurS(crm.rev), [chg(pct(crm.rev, crm.rev_ly)), ' vs ', eurS(crm.rev_ly)]), !crm ? null : kpi('CRM conversion', cvr(crm.tx, crm.s), 'last year ' + cvr(crm.tx_ly, crm.s_ly)),
-    kpi('Matched campaigns, GA4', eurS(g), j.length + ' campaigns'), kpi('Same campaigns, Insider', eurS(i), (i / g).toFixed(1) + '× what GA4 sees', 'act'),
-    stale.length ? kpi('Old links still bringing traffic', nS(stale.reduce((a, c) => a + c.s, 0)), stale[0].name.slice(0, 22) + '…') : null);
-  const rows = [...C].sort((a, b) => b.rev - a.rev).slice(0, 60);
-  $('#we-crm tbody').replaceChildren(...rows.map((c) => h('tr', {}, h('td', { class: 'cn' }, c.name, c.stale ? h('span', { class: 'flag' }, 'old link') : null, h('small', {}, [{ email: 'Email', sms: 'SMS', push: 'Push', trigger: 'Automation' }[c.ch], c.ins_d ? 'sent ' + fdate(c.ins_d) : null].filter(Boolean).join(' · '))),
-    td(nS(c.s), 'n'), td(n0(c.tx), 'n'), td(eurS(c.rev), 'n'), td(c.ins_rev != null ? eurS(c.ins_rev) : '—', 'n'), td(c.ins_rev && c.rev ? (c.ins_rev / c.rev).toFixed(1) + '×' : '—', 'n'))));
-}
-/* live refresh through the viewer's Supermetrics connector */
+/* live figures through the viewer's Supermetrics connector */
 function smRows(payload) {
   const p = payload && (payload.data || payload), d = p && (p.data !== undefined ? p.data : p);
   if (Array.isArray(d)) { const [hd, ...rs] = d; return rs.map((r) => Object.fromEntries(hd.map((k, i) => [k, r[i]]))); }
@@ -78,20 +55,14 @@ async function smQuery(fields, start, end) {
   for (let n = 0; n < 8; n++) { const st = r && (r.data || r).status; if (st === 'completed' || !(r.data || r).schedule_id) break; r = await srv.get_async_query_results({ schedule_id: (r.data || r).schedule_id, compress: true }); }
   const rows = smRows(r); if (!rows) throw new Error('unexpected reply'); return rows;
 }
-async function refreshWeb() {
-  const b = $('#we-refresh'), st = $('#we-state'); b.disabled = true; st.className = 'pill part'; st.textContent = 'Refreshing…';
+async function refresh(b, st) {
+  b.disabled = true; st.textContent = 'Reading Google Analytics…';
   try {
-    const end = addD(today(), -1), start = WE.W.window.ty[0], lys = addD(start, -364), lye = addD(end, -364);
-    const f = 'date,sessions,addToCarts,transactions,purchaseRevenue', fc = CHGRP + ',sessions,addToCarts,checkouts,transactions,purchaseRevenue';
-    const [ty, ly, cty, cly] = await Promise.all([smQuery(f, start, end), smQuery(f, lys, lye), smQuery(fc, start, end), smQuery(fc, lys, lye)]);
-    const L = Object.fromEntries(ly.map((r) => [r.date, r])), x = (v) => v == null || v === '' || v === 'null' ? 0 : +v;
-    WE.W.daily = ty.map((r) => { const l = L[addD(r.date, -364)] || {}; return { d: r.date, s: x(r.sessions), s_ly: x(l.sessions), atc: x(r.addToCarts), atc_ly: x(l.addToCarts), tx: x(r.transactions), tx_ly: x(l.transactions), rev: x(r.purchaseRevenue), rev_ly: x(l.purchaseRevenue) }; }).sort((a, b) => a.d < b.d ? -1 : 1);
-    const CL = Object.fromEntries(cly.map((r) => [String(r[CHGRP]).trim(), r]));
-    WE.W.channels = cty.map((r) => { const k = String(r[CHGRP]).trim(), l = CL[k]; return { ch: k, s: x(r.sessions), s_ly: l ? x(l.sessions) : null, atc: x(r.addToCarts), atc_ly: l ? x(l.addToCarts) : null, co: x(r.checkouts), co_ly: l ? x(l.checkouts) : null, tx: x(r.transactions), tx_ly: l ? x(l.transactions) : null, rev: x(r.purchaseRevenue), rev_ly: l ? x(l.purchaseRevenue) : null }; }).filter((c) => c.s > 100);
-    WE.W.as_of = end; drawWeb();
-    st.className = 'pill live'; st.textContent = 'Live'; $('#we-fresh').textContent = `Daily figures and channels refreshed from GA4 just now, to ${fdate(end)}. Brands, CRM, devices and cities are from the snapshot.`;
-  } catch (e) {
-    st.className = 'pill off'; st.textContent = 'Snapshot';
-    $('#we-fresh').textContent = e && (e.code === 'server_not_connected' || e.code === 'not_granted') ? 'Supermetrics is not connected for you here, so this stays on the snapshot.' : 'Could not refresh from GA4 just now (' + ((e && (e.code || e.message)) || 'error') + '). Showing the snapshot.';
-  } finally { b.disabled = false; }
+    const end = addD(today(), -1), start = WE.W.window.ty[0], f = 'date,sessions,addToCarts,transactions,purchaseRevenue', fc = CHGRP + ',sessions,addToCarts,checkouts,transactions,purchaseRevenue', x = (v) => v == null || v === '' || v === 'null' ? 0 : +v;
+    const ty = await smQuery(f, start, end), ly = await smQuery(f, addD(start, -364), addD(end, -364)), cty = await smQuery(fc, start, end), cly = await smQuery(fc, addD(start, -364), addD(end, -364));
+    const L = Object.fromEntries(ly.map((r) => [r.date, r])), CL = Object.fromEntries(cly.map((r) => [String(r[CHGRP]).trim(), r]));
+    WE.W = { ...WE.W, as_of: end, daily: ty.map((r) => { const l = L[addD(r.date, -364)] || {}; return { d: r.date, s: x(r.sessions), s_ly: x(l.sessions), tx: x(r.transactions), tx_ly: x(l.transactions), rev: x(r.purchaseRevenue), rev_ly: x(l.purchaseRevenue) }; }).sort((a, b) => a.d < b.d ? -1 : 1),
+      channels: cty.map((r) => { const k = String(r[CHGRP]).trim(), l = CL[k]; return { ch: k, s: x(r.sessions), s_ly: l ? x(l.sessions) : null, tx: x(r.transactions), tx_ly: l ? x(l.transactions) : null, rev: x(r.purchaseRevenue), rev_ly: l ? x(l.purchaseRevenue) : null }; }).filter((c) => c.s > 100) };
+    draw(`Read just now, to ${fdate(end)}. Brands, CRM links, devices and cities are of ${fdate(WE.W.window.ty[1] || WE.W.daily[0].d)}.`);
+  } catch (e) { st.textContent = e && (e.code === 'server_not_connected' || e.code === 'not_granted') ? 'Supermetrics is not connected for you here. Showing the saved data.' : `Google Analytics could not be read just now (${(e && (e.code || e.message)) || 'error'}). Showing the saved data.`; b.disabled = false; }
 }

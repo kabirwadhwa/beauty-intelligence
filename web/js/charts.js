@@ -72,7 +72,7 @@ export function curve(box, pts, o) {
     const P = pts.map((p) => X(p[0]) + ',' + Y(p[1])).join(' ');
     svg.append(svgEl('polygon', { points: `${X(x0)},${Y(0)} ${P} ${X(x1)},${Y(0)}`, class: 'area' }), svgEl('polyline', { points: P, class: 'line' }));
     for (const [x, s] of o.xticks) svg.append(text(X(x), H - 6, s, { 'text-anchor': 'middle' }));
-    for (const [x, s] of o.marks || []) { const p = pts.find((q) => q[0] === x); if (p) svg.append(svgEl('circle', { cx: X(x), cy: Y(p[1]), r: 5, class: 'dot' }), text(X(x) - 9, Y(p[1]) - 10, s, { 'text-anchor': 'end', class: 'note' })); }
+    for (const [x, s] of o.marks || []) { const p = pts.find((q) => q[0] === x); if (p) svg.append(svgEl('circle', { cx: X(x), cy: Y(p[1]), r: 5, class: 'dot' }), X(x) - m.l < 110 ? text(X(x) + 9, Y(p[1]) + 16, s, { class: 'note' }) : text(X(x) - 9, Y(p[1]) - 10, s, { 'text-anchor': 'end', class: 'note' })); }
     const cross = svg.appendChild(svgEl('line', { y1: m.t, y2: H - m.b, class: 'cross', opacity: 0 }));
     hover(svg, pts, (i) => X(pts[i][0]), { x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b }, (i) => o.say(pts[i]), (i, on) => { cross.setAttribute('x1', X(pts[i][0])); cross.setAttribute('x2', X(pts[i][0])); cross.setAttribute('opacity', on ? 1 : 0); });
     box.replaceChildren(svg);
