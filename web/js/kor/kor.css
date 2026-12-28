@@ -30,3 +30,6 @@ aside{border-left:1px solid var(--line);display:flex;flex-direction:column;min-h
 @media(max-width:560px){#upto{display:none}header{padding:8px 0}#talk{padding:0 0 8px}}
 @media(max-width:1080px){.two main{grid-template-columns:minmax(0,1fr)}.two #talk{display:none}.two.chat #talk{display:flex}.two.chat #side{display:none}.two #back{display:block}aside{border:0}.q{margin-left:4%}#chats{max-width:44vw}}
 #test{margin:22px 0 12px;color:var(--soft)}
+#learn ul{list-style:none;margin:0 0 10px;padding:0}#learn li{display:flex;gap:12px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:6px 0;font-size:15px;overflow-wrap:anywhere}#learn li span{min-width:0}#learn form{display:flex;gap:8px;margin:0 0 18px;border:0;padding:0;background:none}#learn input{flex:1;min-width:0;min-height:44px;font:inherit;font-size:16px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}.fix{margin-top:8px}
+/* The start screen scrolls on its own, so the box to type in is always in view. */
+#start{flex:1 1 0;min-height:0;overflow-y:auto}#log:empty{display:none}#score{margin-top:8px!important}

@@ -22,7 +22,11 @@ const FRAME = `<link rel="stylesheet" href="js/kor/kor.css">
       <h3>Regular reports</h3>
       <div id="reports"></div>
       <div id="recent"></div>
+      <h3>What KOR has learned</h3>
+      <div id="learn"></div>
       <button type="button" id="test" class="mini">Check that KOR works: 4 test requests</button>
+      <button type="button" id="exam" class="mini">Run the exam</button>
+      <p id="score" class="note"></p>
     </div>
     <p id="status" role="status">Starting…</p>
     <button type="button" id="again" class="mini" hidden>Try again</button>

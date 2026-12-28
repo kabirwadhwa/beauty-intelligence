@@ -86,7 +86,7 @@ function answer() {
     wait(t) { say.replaceChildren(...(t ? [h('p', { class: 'note' }, t)] : [])); },
     emit(d) { blocks.push(d); const near = END(); out.append(block(d)); if (near) down(); },
     stream(t, round) { if (round !== this.round) { this.round = round; cut = 0; } all = t; const near = END(); say.replaceChildren(...markdown(t.slice(cut).replace(/\n?\**CONTINUE\**\.?\s*$/, ''))); if (near) down(); },
-    final: (t) => t.slice(cut), end(text, note) { say.replaceChildren(...markdown(text), ...(note ? [h('p', { class: 'note' }, note)] : [])); how.open = false; how.firstChild.textContent = trail.length ? `How I got this (${trail.length} step${trail.length > 1 ? 's' : ''})` : ''; how.hidden = !trail.length; } };
+    final: (t) => t.slice(cut), end(text, note) { say.replaceChildren(...markdown(text), ...(note ? [h('p', { class: 'note' }, note)] : [])); how.open = false; how.firstChild.textContent = trail.length ? `How I got this (${trail.length} step${trail.length > 1 ? 's' : ''})` : ''; how.hidden = !trail.length; if (text && !el.querySelector('.fix')) el.append(h('button', { type: 'button', class: 'mini fix', onclick: () => { box.value = 'Correction: '; grow(); box.focus(); } }, 'Correct KOR')); } };
 }
 function old(t) { if (t.role === 'user') return h('article', { class: 'q' }, t.text); const a = answer(); (t.trail || []).forEach((s) => { const x = a.step(s.label, s.src); s.ok === false ? x.fail(s.out) : x.done(s.out); }); (t.blocks || []).forEach((b) => a.emit(b)); a.end(t.text); return a.el; }
 const WHY = { no_claude: 'Claude is not available in this view. Open the tool on claude.ai with your own account.', not_granted: 'You did not allow this page to use Claude. Reload the page and choose Allow.', sampling_disabled: 'Claude is not available for this account.', rate_limited: 'Your Claude usage limit was reached, or there were too many requests at once. Wait a little, then send it again.', session_expired: 'Your Claude session has expired. Sign in again and reload.', refused: 'Claude declined this request. Try wording it another way.', upstream_error: 'The connection to Claude dropped. Send it again: the work done so far is kept.', prompt_too_large: 'This chat has become too long. Start a new one.' };
@@ -110,7 +110,38 @@ const hooks = {
   step: (l, s) => run ? run.step(l, s) : { note() {}, done() {}, fail() {} }, finalText: (t) => run.final(t),
   async changed(names, quiet) { const here = new Set((await engine.list()).map((f) => f.name)); for (const n of [...mem.keys()]) if (!here.has(n)) mem.delete(n); await pull(names.filter((n) => here.has(n))); tabs(); if (quiet) return {}; const out = {}, main = names.filter((n) => isBook(n) || isDeck(n)); for (const n of main) { const r = await show(n); if (Object.keys(r).length) out[n] = r; } if (!main.length && names[0] && mem.has(names[0]) && !open) await show(names[0]); return Object.keys(out).length ? { workbook_check: out } : {}; },
   async stuck() { status('Restarting the analysis engine'); await engine.restart(); agent.log = [...agent.log, '# The session was restarted here: variables are gone, files are still there.']; status(''); },
-  async remember(n) { notes = [...notes.filter((x) => x !== n), n].slice(-60); await keep.set('notes', { kind: 'notes', items: notes }); } };
+  async remember(n) { notes = [...notes.filter((x) => x !== n), n].slice(-60); await keepNotes(); } };
+const keepNotes = async () => { learned(); await keep.set('notes', { kind: 'notes', items: notes }); };
+
+// ---------- what the person has taught, and the exam that checks it
+function learned() {
+  const add = h('input', { type: 'text', maxlength: 400, placeholder: 'Teach a rule: a definition, a format, a preference', 'aria-label': 'Teach KOR a rule' }), fail = () => status('This rule could not be saved. Try again.', true);
+  $('learn').replaceChildren(...(notes.length ? [h('ul', {}, ...notes.map((n) => h('li', {}, h('span', {}, n), h('button', { type: 'button', class: 'mini', 'aria-label': 'Forget: ' + n, onclick: () => { notes = notes.filter((x) => x !== n); keepNotes().catch(fail); } }, 'Forget'))))] : []),
+    h('form', { onsubmit: (e) => { e.preventDefault(); const t = add.value.trim(); if (t) hooks.remember(t).catch(fail); } }, add, h('button', { type: 'submit' }, 'Teach')));
+}
+const numbers = (t) => (t.replace(/(\d)[\s\u00a0\u202f,](?=\d{3}(?!\d))/g, '$1').replace(/[−–]/g, '-').match(/-?\d+(?:[.,]\d+)?/g) || []).map((x) => +x.replace(',', '.'));
+/** An answer passes when its last line holds every expected figure, sign aside, within the margin given, and the text names what it has to name. */
+function marked(q, text) {
+  const line = text.match(/RESULT:([^\n]*)/i)?.[1], got = numbers(line || '');
+  return !!line && (q.expect || []).every(([v, margin]) => got.some((g) => Math.abs(Math.abs(g) - Math.abs(v)) <= margin)) && (!q.say || new RegExp(q.say, 'i').test(text));
+}
+$('exam').onclick = async () => {
+  if (busy || loading) return; await load(); $('start').hidden = true; const ctl = new AbortController(), rows = [], out = h('div', { class: 'blocks' }); busy = ctl; $('go').textContent = 'Stop'; let paper = [], stopped = '';
+  try {
+    await begun; if (!up) throw new Error(health.error || 'The sales data is not loaded.'); if (!sample) throw new Error(WHY.no_claude);
+    paper = JSON.parse(new TextDecoder().decode(await project.read('beauty-intel/employee/exam.json'))).questions;
+    for (const q of paper) {
+      const a = answer(); run = a; log.append(h('article', { class: 'q' }, `${rows.length + 1} of ${paper.length}: ${q.ask}`), a.el); down(); agent.log = [];
+      const r = await agent.ask({ sample, turns: [], message: `${q.ask}\n\nThis is an exam question: answer in two sentences at most and make no file. End with a line that starts with RESULT: and holds only the figures asked for, separated by semicolons. Write RESULT: none when the data cannot answer.`, context: '', notes, tier: $('depth').value, signal: ctl.signal, onText: (t, n) => a.stream(t, n) });
+      a.end(r.text); rows.push({ name: q.name, ok: marked(q, r.text), right: q.right, got: (r.text.match(/RESULT:([^\n]*)/i)?.[1] || 'no result line').trim().slice(0, 120) });
+    }
+  } catch (e) { stopped = e?.code === 'cancelled' ? 'Stopped.' : WHY[e?.code] || e?.message || String(e?.code || e); }
+  finally { busy = null; run = null; agent.log = []; $('go').textContent = 'Send'; }
+  const good = rows.filter((x) => x.ok).length; log.append(out); if (rows.length) { out.append(table(['Question', 'Right answer', 'KOR', 'Mark'], rows.map((x) => [x.name, x.right, x.got, x.ok ? 'Right' : 'Wrong']), { title: `Exam: ${good} of ${rows.length} right` })); marks = { kind: 'exam', at: Date.now(), of: paper.length, rows }; keep.set('exam', marks).catch(() => {}); score(); }
+  if (stopped) out.append(h('p', { class: 'bad' }, stopped)); down();
+};
+let marks = null;
+function score() { $('score').textContent = marks ? `Last exam: ${marks.rows.filter((x) => x.ok).length} of ${marks.rows.length} right, ${new Date(marks.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}.` : 'The exam asks KOR questions whose answers are known, and marks them. It uses your Claude plan.'; }
 
 // ---------- chats
 async function store() { const lite = chat.turns.map((t, i) => i < chat.turns.length - 12 ? { role: t.role, text: t.text } : { ...t, ...(t.blocks ? { blocks: t.blocks.map((b) => b.rows ? { ...b, rows: b.rows.slice(0, 60) } : b), trail: t.trail.map((s) => ({ label: s.label, src: (s.src || '').slice(0, 2500), out: (s.out || '').slice(0, 800), ok: s.ok })) } : {}) }); let d = { kind: 'chat', title: chat.title, turns: lite, log: agent.log.slice(-8), at: Date.now() }; if (JSON.stringify(d).length > 180000) d = { ...d, turns: chat.turns.slice(-60).map((t) => ({ role: t.role, text: t.text.slice(0, 6000) })) }; try { await keep.set(chat.id, JSON.parse(JSON.stringify(d))); } catch { status('This chat could not be saved. It stays here until you close the page.', true); } chats = [{ id: chat.id, ...d }, ...chats.filter((c) => c.id !== chat.id)]; picker(); }
@@ -168,8 +199,8 @@ const started = (async () => {
   let mb = 0; project.onload = (n) => { mb += n / 1e6; if (!up) status(`Loading the sales data, ${Math.round(mb)} MB so far…`); };
   let opened; begun = new Promise((ok) => { opened = ok; });
   const [sm, mcp, k] = await Promise.all([cap('sample'), cap('mcp', 15000), saved()]); sample = sm; keep = k; agent = createAgent({ engine, project, mcp, hooks });
-  try { const all = await keep.all(); notes = all.find((d) => d.kind === 'notes')?.items || []; chats = all.filter((d) => d.kind === 'chat').sort((a, b) => b.at - a.at); } catch { /* first visit */ }
-  if (!busy) load(); else picker(); begin().then(opened);
+  try { const all = await keep.all(); notes = all.find((d) => d.kind === 'notes')?.items || []; marks = all.find((d) => d.kind === 'exam') || null; chats = all.filter((d) => d.kind === 'chat').sort((a, b) => b.at - a.at); } catch { /* first visit */ }
+  learned(); score(); if (!busy) load(); else picker(); begin().then(opened);
 })();
 return {
   /** A request typed somewhere else in the tool. It starts a new chat unless one is running. */
