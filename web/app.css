@@ -5,7 +5,7 @@
  --mark:light-dark(#9b2c6b,#c9559a);--mark2:light-dark(#d9691f,#d9691f);--mark3:light-dark(#0f8a72,#1f9d84);
  --pl:light-dark(#8a2560,#e59ac6);--acc:light-dark(#b23f0d,#ff9b6b);--fill:light-dark(#5b1838,#e59ac6);--onfill:light-dark(#fff,#2a0d1c);
  --ok:light-dark(#0c6e59,#5fd0b4);--bad:light-dark(#b23f0d,#ff9b6b);
- --sans:"Hanken Grotesk",system-ui,-apple-system,"Segoe UI",sans-serif;--bar:60px}
+ --sans:Arial,"Helvetica Neue",Helvetica,sans-serif;--bar:60px}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -16,7 +16,7 @@ a{color:var(--pl);text-underline-offset:3px}
 
 /* shell */
 .top{position:sticky;top:0;z-index:20;height:var(--bar);display:flex;align-items:center;gap:14px;padding:0 24px;background:var(--bg);border-bottom:1px solid var(--line)}
-.brand{font:600 21px/1 "Bodoni Moda","Bodoni 72",Didot,serif;font-variation-settings:"opsz" 20;color:var(--ink);text-decoration:none;white-space:nowrap}
+.brand{font:700 19px/1 var(--sans);letter-spacing:-.01em;color:var(--ink);text-decoration:none;white-space:nowrap}
 .tenant{color:var(--mut);font-size:15px;padding-left:14px;border-left:1px solid var(--line)}
 .find{margin-left:auto;display:flex;align-items:center;justify-content:space-between;gap:20px;width:min(300px,40vw);background:var(--soft);color:var(--mut);border:1px solid transparent;font-size:15px;padding:0 10px 0 14px}.find:hover{border-color:var(--line);color:var(--ink)}
 kbd{font:500 13px var(--sans);border:1px solid var(--line);border-radius:5px;padding:2px 6px;background:var(--bg)}

@@ -106,13 +106,13 @@ def excel(path, sheets, notes=None):
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.utils import get_column_letter as L
-    wb = Workbook(); wb.remove(wb.active)
+    wb = Workbook(); wb.remove(wb.active); wb._fonts[0].name = "Arial"; wb._named_styles["Normal"].font = Font(name="Arial", sz=11)
     for name, df in sheets.items():
         ws = wb.create_sheet(str(name)[:31])
         if not isinstance(df.index, pd.RangeIndex): df = df.reset_index()
         ws.append([str(c) for c in df.columns])
         for r in df.itertuples(index=False, name=None): ws.append([v if isinstance(v, (dt.date, dt.datetime)) and v is not pd.NaT else _cell(v) for v in r])
-        for c in ws[1]: c.font = Font(bold=True, color="FFFFFF"); c.fill = PatternFill("solid", fgColor="1F2937"); c.alignment = Alignment(wrap_text=True, vertical="center")
+        for c in ws[1]: c.font = Font(name="Arial", bold=True, color="FFFFFF"); c.fill = PatternFill("solid", fgColor="1F2937"); c.alignment = Alignment(wrap_text=True, vertical="center")
         for i, c in enumerate(df.columns, 1):
             n = str(c).lower(); s = df.iloc[:, i - 1]; num = pd.api.types.is_numeric_dtype(s) and s.dtype != bool; top = s.abs().max() if num and len(s) else 0
             f = None
@@ -122,7 +122,7 @@ def excel(path, sheets, notes=None):
                 if f: cell.number_format = f
             ws.column_dimensions[L(i)].width = min(46, max(10, 2 + max([len(str(c))] + [len(f"{v:,.0f}" if num and pd.notna(v) else str(v)) for v in s.head(300)])))
         ws.freeze_panes = "A2"; ws.auto_filter.ref = ws.dimensions
-        if notes and notes.get(name): ws.cell(ws.max_row + 2, 1, notes[name]).font = Font(italic=True, color="6B7280")
+        if notes and notes.get(name): ws.cell(ws.max_row + 2, 1, notes[name]).font = Font(name="Arial", italic=True, color="6B7280")
     wb.save(path); return path
 
 # ---------- PowerPoint
@@ -148,12 +148,12 @@ class Deck:
         k = self.k; box = slide.shapes.add_textbox(Inches(x * k), Inches(y * k), Inches(w * k), Inches(h * k)); tf = box.text_frame; tf.word_wrap = True
         tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0; tf.vertical_anchor = MSO_ANCHOR.TOP
         paras = [str(t) for t in (txt if isinstance(txt, (list, tuple)) else [txt])]
-        while size > 10 and sum(max(1, -(-len(p.replace("**", "")) * size * (.56 if bold else .5) // (72 * w))) for p in paras) * size * 1.22 / 72 + (len(paras) - 1) * size * .5 / 72 > h: size -= 1
+        while size > 10 and sum(max(1, -(-len(p.replace("**", "")) * size * (.6 if bold else .53) // (72 * w))) for p in paras) * size * 1.22 / 72 + (len(paras) - 1) * size * .5 / 72 > h: size -= 1
         for i, p in enumerate(paras):
             par = tf.paragraphs[0] if i == 0 else tf.add_paragraph(); par.alignment = {"left": PP_ALIGN.LEFT, "center": PP_ALIGN.CENTER, "right": PP_ALIGN.RIGHT}[align]; par.line_spacing = 1.1
             if i: par.space_before = Pt(size * .5)
             for j, part in enumerate(re.split(r"\*\*(.+?)\*\*", ("•  " if bullets else "") + p)):
-                if part: r = par.add_run(); r.text = part; r.font.size = Pt(size); r.font.bold = bold or j % 2 == 1; r.font.name = "Calibri"; r.font.color.rgb = RGBColor.from_string(color or self.INK)
+                if part: r = par.add_run(); r.text = part; r.font.size = Pt(size); r.font.bold = bold or j % 2 == 1; r.font.name = "Arial"; r.font.color.rgb = RGBColor.from_string(color or self.INK)
         return box
     def title(self, title, sub=""):
         s = self._blank(); self.text(s, title, .8, 2.5, 11.7, 1.7, 40, True); self.text(s, sub, .8, 4.3, 11.7, 1, 20, color=self.SOFT); return s
@@ -174,7 +174,7 @@ class Deck:
                 cell = t.cell(r, c); num = r and pd.api.types.is_numeric_dtype(df.iloc[:, c]) or (not r and pd.api.types.is_numeric_dtype(df.iloc[:, c])); cell.text = fm[r][c]; cell.vertical_anchor = MSO_ANCHOR.MIDDLE
                 cell.margin_top = cell.margin_bottom = Inches(.02); cell.margin_left = cell.margin_right = Inches(.08); cell.fill.solid(); cell.fill.fore_color.rgb = RGBColor.from_string(self.INK if r == 0 else "FFFFFF" if r % 2 else self.HEAD)
                 p = cell.text_frame.paragraphs[0]; p.alignment = PP_ALIGN.RIGHT if num else PP_ALIGN.LEFT
-                for run in p.runs: run.font.size = Pt(size); run.font.bold = r == 0; run.font.name = "Calibri"; run.font.color.rgb = RGBColor.from_string("FFFFFF" if r == 0 else self.INK)
+                for run in p.runs: run.font.size = Pt(size); run.font.bold = r == 0; run.font.name = "Arial"; run.font.color.rgb = RGBColor.from_string("FFFFFF" if r == 0 else self.INK)
         return t
     @staticmethod
     def _fmt(v, c=""):
@@ -191,7 +191,7 @@ class Deck:
         cats = [str(c) for c in cats]; d = CategoryChartData(number_format=fmt); d.categories = cats
         for n, v in series.items(): d.add_series(str(n), [None if pd.isna(a) else float(a) for a in v])
         horiz = kind == "bar" and (len(cats) > 8 or max(map(len, cats)) > 14); typ = {"bar": T.BAR_CLUSTERED if horiz else T.COLUMN_CLUSTERED, "line": T.LINE_MARKERS if len(cats) < 32 else T.LINE, "stacked": T.COLUMN_STACKED, "pie": T.DOUGHNUT}[kind]
-        k = self.k; c = slide.shapes.add_chart(typ, Inches(x * k), Inches(y * k), Inches(w * k), Inches(h * k), d).chart; c.font.size = Pt(12); c.font.name = "Calibri"; c.has_title = bool(title)
+        k = self.k; c = slide.shapes.add_chart(typ, Inches(x * k), Inches(y * k), Inches(w * k), Inches(h * k), d).chart; c.font.size = Pt(12); c.font.name = "Arial"; c.has_title = bool(title)
         if title: c.chart_title.text_frame.text = title; c.chart_title.text_frame.paragraphs[0].runs[0].font.size = Pt(13)
         c.has_legend = len(series) > 1 or kind == "pie"
         if c.has_legend: c.legend.position = XL_LEGEND_POSITION.TOP if kind != "pie" else XL_LEGEND_POSITION.RIGHT; c.legend.include_in_layout = False
@@ -240,7 +240,7 @@ def check_deck(path):
                 t = 0
                 for p in sh.text_frame.paragraphs:
                     z = max([r.font.size.pt for r in p.runs if r.font.size] or [0])
-                    if z: t += max(1, -(-len(p.text) * z * .47 // (72 * max(w, .1)))) * z * 1.2 / 72
+                    if z: t += max(1, -(-len(p.text) * z * .5 // (72 * max(w, .1)))) * z * 1.2 / 72
                 if t > h * 1.15 + .1: out.append(f"slide {n}: text overflows in '{sh.text_frame.text[:40]}'")
             if not full and (sh.has_chart or getattr(sh, "has_table", False) or (sh.has_text_frame and sh.text_frame.text.strip())): boxes.append((sh.name, x, y, x + w, y + h))
         for i, a in enumerate(boxes):
@@ -321,7 +321,7 @@ def deck_view(path):
                 b = sh.image.blob
                 if len(b) < 1500000 and sh.image.content_type in ("image/png", "image/jpeg", "image/gif"): o["img"] = f"data:{sh.image.content_type};base64," + base64.b64encode(b).decode()
             elif sh.has_text_frame:
-                o["text"] = [{"a": str(p.alignment or ""), "runs": [{"t": r.text, "s": r.font.size.pt if r.font.size else None, "b": bool(r.font.bold), "c": col(r.font.color) if r.font.color and r.font.color.type else None} for r in p.runs]} for p in sh.text_frame.paragraphs]
+                o["text"] = [{"a": str(p.alignment or ""), "runs": [{"t": r.text, "s": r.font.size.pt if r.font.size else None, "b": bool(r.font.bold), "f": r.font.name, "c": col(r.font.color) if r.font.color and r.font.color.type else None} for r in p.runs]} for p in sh.text_frame.paragraphs]
             yield o
     for s in prs.slides: slides.append({"shapes": list(walk(s.shapes)), "notes": s.notes_slide.notes_text_frame.text if s.has_notes_slide else ""})
     return {"w": prs.slide_width / E, "h": prs.slide_height / E, "slides": slides}

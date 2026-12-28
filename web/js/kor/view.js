@@ -90,7 +90,7 @@ export function slides(D) {
   D.slides.forEach((sl, n) => { const page = h('div', { class: 'slide', style: { width: D.w + 'px', height: D.h + 'px' } });
     for (const o of sl.shapes) { const e = h('div', { class: 'sh', style: { left: o.x + 'px', top: o.y + 'px', width: o.w + 'px', height: o.h + 'px', background: o.fill || null } });
       const al = (a) => /RIGHT/.test(a) ? 'right' : /CENTER/.test(a) ? 'center' : 'left';
-      if (o.text) for (const p of o.text) e.append(h('p', { style: { textAlign: al(p.a) } }, p.runs.length ? p.runs.map((r) => h('span', { style: { fontSize: (r.s || 14) + 'px', fontWeight: r.b ? 700 : 400, color: r.c || null } }, r.t)) : h('br')));
+      if (o.text) for (const p of o.text) e.append(h('p', { style: { textAlign: al(p.a) } }, p.runs.length ? p.runs.map((r) => h('span', { style: { fontSize: (r.s || 14) + 'px', fontWeight: r.b ? 700 : 400, color: r.c || null, fontFamily: r.f ? `"${r.f.replace(/[^\w .-]/g, '')}", Arial, sans-serif` : null } }, r.t)) : h('br')));
       if (o.table) e.append(h('table', { style: { width: o.w + 'px' } }, h('colgroup', {}, o.cols.map((c) => h('col', { style: { width: c + 'px' } }))), o.table.map((r, i) => h('tr', { style: { height: o.rh[i] + 'px' } }, r.map((c) => h('td', { style: { fontSize: c.s + 'px', fontWeight: c.b ? 700 : 400, background: c.fill || null, color: c.c || null, textAlign: al(c.a) } }, c.t))))));
       if (o.img) e.append(h('img', { src: o.img, alt: '' }));
       if (o.chart) e.append(slideChart(o.chart, o.w, o.h));
