@@ -47,9 +47,9 @@ export const today = () => { const n = new Date(); return new Date(n - n.getTime
 export const range = (a, b) => a.slice(0, 4) !== b.slice(0, 4) ? `${fdateY(a)} – ${fdateY(b)}` : a.slice(0, 7) === b.slice(0, 7) ? `${+a.slice(8)}–${fdateY(b)}` : `${fdate(a)} – ${fdateY(b)}`;
 
 /* names: tills write brands and categories in capitals */
-const BRANDNAME = { 'YVES ST LAURENT': 'YSL', 'RODRIGUEZ (NARCISO)': 'Narciso Rodriguez', LAUDER: 'Estée Lauder', 'MARIONNAUD SKIN SYSTEME': 'Marionnaud Skin', 'MARIONNAUD MAKE UP': 'Marionnaud Make-up', 'MARIONNAUD SOIN': 'Marionnaud Care',
+const BRANDNAME = { MARIONNAUD: 'Marionnaud own brand', 'YVES ST LAURENT': 'YSL', 'RODRIGUEZ (NARCISO)': 'Narciso Rodriguez', LAUDER: 'Estée Lauder', 'MARIONNAUD SKIN SYSTEME': 'Marionnaud Skin', 'MARIONNAUD MAKE UP': 'Marionnaud Make-up', 'MARIONNAUD SOIN': 'Marionnaud Care',
   'RITUALS COSMETICS': 'Rituals', LANCOME: 'Lancôme', HERMES: 'Hermès', GAULTIER: 'Jean Paul Gaultier', 'M.A.C': 'M·A·C', MAC: 'MAC', 'OTHER BRANDS': 'Other brands' };
-export const AXENAME = { ALCOOL: 'Fragrance', SOIN: 'Skincare', MAQUILLAGE: 'Make-up', INSTITUTS: 'Spa treatment', SOLAIRE: 'Suncare', SOLAIRES: 'Suncare', CAPILLAIRE: 'Haircare', DERIVES: 'Bath & body', ACCESSOIRE: 'Accessories', ACCESSOIRES: 'Accessories', '?': 'Unknown' };
+export const AXENAME = { ALCOOL: 'Fragrance', SOIN: 'Skincare', MAQUILLAGE: 'Make-up', INSTITUTS: 'Spa treatment', SOLAIRE: 'Suncare', SOLAIRES: 'Suncare', CAPILLAIRE: 'Haircare', DERIVES: 'Bath & body', ACCESSOIRE: 'Accessories', ACCESSOIRES: 'Accessories', HYGIENE: 'Hygiene', DERIVE: 'Bath & body', 'SOIN VISAGE': 'Face care', 'SOIN CORPS': 'Body care', EPILATION: 'Waxing', 'COFFRET MAQUILLAGE': 'Gift sets', 'COFFRET SOIN': 'Gift sets', 'COFFRET ALCOOL': 'Gift sets', YEUX: 'Eyes', TEINT: 'Complexion', LEVRES: 'Lips', ONGLES: 'Nails', 'VRAC CABINE': 'Spa supplies', 'COMPLEMENT ALIMENTAIRE': 'Food supplements', DIETETIQUE: 'Diet', '?': 'Unknown' };
 export const brandName = (s) => s == null ? '' : BRANDNAME[s] || String(s).toLowerCase().replace(/(^|[\s.(&'-])\p{L}/gu, (m) => m.toUpperCase());
 export const axeName = (s) => AXENAME[s] || brandName(s);
 export const SEGNAME = { VIP: 'VIP', LOYAL: 'Loyal', REGULAR: 'Regular', 'ONE-OFFS': 'One-off', NEW: 'New', LAPSED: 'Lapsed', INACTIVE: 'Inactive', '(none)': 'Not in CRM' };

@@ -19,7 +19,7 @@ cross-retailer benchmarks sit on top.
 | Benchmarks | Cohort medians, published only with 3+ retailers | `benchmark.py` |
 | Data checks | Missing days, partial weeks, weeks without last year, overlapping extracts | `quality.py` |
 | API | Per-tenant keys and roles, rate limits; reads an aggregates-only file, never the warehouse | `api/app.py`, `serving.py` |
-| Web app | Ten pages, search, assistant. Plain ES modules, no build step | `web/`, data from `bi app-data` |
+| Web app | Ask KOR (analyses, PowerPoint, Excel, new till files) and seven sections on one layout. Plain ES modules, no build step | `web/`, data from `bi app-data` |
 
 ## Quick start (synthetic data)
 ```bash

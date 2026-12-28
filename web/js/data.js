@@ -1,5 +1,6 @@
 /* Typed access to the data files. */
 import { J } from './core.js';
+import { merge } from './weeks.js';
 
 const memo = (f) => { let p; return () => p || (p = f().catch((e) => { p = null; throw e; })); };
 
@@ -10,15 +11,27 @@ function unpack({ cols, dims, rows }) {
 export const overview = () => J('overview');
 export const audienceCube = memo(async () => unpack(await J('audience_cube')));
 export const storeCube = memo(async () => unpack(await J('audience_stores')));
-export const products = memo(async () => { const { cols, rows } = await J('products'); return rows.map((r) => Object.fromEntries(cols.map((c, i) => [c, r[i]]))); });
+export const products = memo(async () => { const P = await J('products'); const list = unpack(P);
+  for (const r of list) {   // price against competitors: the same size only, since a gap above 35% is nearly always another format or a refill
+    const S = P.seen[r.e] || {}, fair = (k, v) => v && r.p && S[k]?.[4] !== false && r.p / v < 1.35 && r.p / v > .65 ? v : null;
+    r.s0 = fair('s', r.sp); r.n0 = fair('n', r.np); const c = [r.s0, r.n0].filter(Boolean); r.low = c.length ? Math.min(...c) : null; r.gap = r.low ? r.p / r.low - 1 : null; r.odd = !!(r.sp || r.np) && !c.length;
+  }
+  return { ...P, list }; });
 const NOMEDIA = { daily: [], campaigns: [], files: [], crm: [], crm_years: [], crm_monthly: [] };
 export const media = () => J('media').catch(() => NOMEDIA);
 export const web = () => J('web').catch(() => null);
 export const ads = () => J('ads').catch(() => null);
 
+/** Weeks from till files added in Ask KOR, kept in this browser. */
+const added = () => new Promise((ok) => { const r = indexedDB.open('analyst', 1), end = (v) => ok(v || []); r.onerror = () => end();
+  r.onupgradeneeded = () => { r.result.createObjectStore('data'); r.result.createObjectStore('files'); };
+  r.onsuccess = () => { try { const q = r.result.transaction('data').objectStore('data').get('overlay|manifest'); q.onsuccess = () => { r.result.close(); end(q.result?.weeks); }; q.onerror = () => end(); } catch { end(); } }; });
+let weekly;
 /** Weekly sales with comparisons. `i` is a position in `weeks`. */
-export const sales = memo(async () => {
-  const D = await J('weeks'), W = D.weeks, pos = Object.fromEntries(W.map((w, i) => [w.w, i]));
+export const sales = () => weekly || (weekly = build().catch((e) => { weekly = null; throw e; }));
+export function reloadSales() { weekly = null; dispatchEvent(new Event('sales:new')); }
+async function build() {
+  const D = merge(structuredClone(await J('weeks')), await added().catch(() => [])), W = D.weeks, pos = Object.fromEntries(W.map((w, i) => [w.w, i]));
   const at = (dim, key, measure, i) => i == null ? null : D[dim][measure][D[dim].keys.indexOf(key)]?.[i] ?? null;
   const lat = Object.fromEntries(D.like.weeks.map((w, n) => [pos[w], n]));   // weeks that also have figures for promotion tickets only
   const S = {
@@ -46,4 +59,4 @@ export const sales = memo(async () => {
   };
   S.byDay = Object.fromEntries(S.days.map((r) => [r.d, r]));
   return S;
-});
+}
