@@ -4,7 +4,7 @@ import { sales, overview, products } from './data.js';
 
 /* every page: [section in the menu, name, module, which of its pages] */
 export const PAGES = {
-  kor: ['kor', 'Ask KOR', 'kor'], home: ['home', 'Home', 'home'], map: ['map', 'Company map', 'map'],
+  kor: ['kor', 'Ask KOR', 'kor'], home: ['home', 'Home', 'home'], company: ['company', 'Control room', 'company'], map: ['map', 'Company map', 'map'],
   customers: ['customers', 'Customers', 'people'], 'customers-journeys': ['customers', 'Customer behaviours', 'journeys'], 'customers-lists': ['customers', 'Contact lists', 'lists'],
   products: ['products', 'Products', 'products'], 'products-rebuy': ['products', 'Rebuy timing', 'rebuy'],
   sales: ['sales', 'Sales', 'sales'],
@@ -21,7 +21,7 @@ const load = (v) => import(`./views/${PAGES[v][2]}.js`);
 async function route() {
   const v = view();
   for (const n of Object.keys(PAGES)) $('#v-' + n).hidden = n !== v;
-  document.documentElement.classList.toggle('chat', v === 'kor'); document.documentElement.classList.toggle('wide', v === 'map');
+  document.documentElement.classList.toggle('chat', v === 'kor'); document.documentElement.classList.toggle('wide', v === 'map' || v === 'company');
   $$('#nav a').forEach((a) => a.dataset.v === PAGES[v][0] ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   menu(false);
   if (started.has(v)) return; started.add(v);

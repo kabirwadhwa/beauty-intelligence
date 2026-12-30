@@ -54,5 +54,5 @@ export const init = () => ready || (ready = (async () => {
   kor = mountKor(root, { shown: () => !$('#v-kor').hidden, onsales: reloadSales });
   const hot = window.claude?.hot; hot?.snapshot?.(() => ({ draft: kor.draft })); hot?.ready?.((d) => { if (d?.draft) kor.draft = d.draft; });
 })().catch((e) => { ready = null; throw e; }));
-/** Sends a request from anywhere in the tool. */
-export async function askKor(q) { location.hash = '#kor'; await init(); kor.ask(q); }
+/** Sends a request from anywhere in the tool. Resolves to true once KOR has answered. */
+export async function askKor(q) { location.hash = '#kor'; await init(); return kor.ask(q); }

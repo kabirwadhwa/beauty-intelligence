@@ -92,8 +92,8 @@ function answer() {
 function old(t) { if (t.role === 'user') return h('article', { class: 'q' }, t.text); const a = answer(); (t.trail || []).forEach((s) => { const x = a.step(s.label, s.src); s.ok === false ? x.fail(s.out) : x.done(s.out); }); (t.blocks || []).forEach((b) => a.emit(b)); a.end(t.text); return a.el; }
 const WHY = { no_claude: 'Claude is not available in this view. Open the tool on claude.ai with your own account.', not_granted: 'You did not allow this page to use Claude. Reload the page and choose Allow.', sampling_disabled: 'Claude is not available for this account.', rate_limited: 'Your Claude usage limit was reached, or there were too many requests at once. Wait a little, then send it again.', session_expired: 'Your Claude session has expired. Sign in again and reload.', refused: 'Claude declined this request. Try wording it another way.', upstream_error: 'The connection to Claude dropped. Send it again: the work done so far is kept.', prompt_too_large: 'This chat has become too long. Start a new one.' };
 async function send(q) {
-  q = q.trim(); if (busy || loading || (!q && !pics.length)) return;
-  const ctl = new AbortController(), images = pics; pics = []; chips(); busy = ctl; box.value = ''; grow(); $('go').textContent = 'Stop'; $('start').hidden = true; status('');
+  q = q.trim(); if (busy || loading || (!q && !pics.length)) return false;
+  let ok = false; const ctl = new AbortController(), images = pics; pics = []; chips(); busy = ctl; box.value = ''; grow(); $('go').textContent = 'Stop'; $('start').hidden = true; status('');
   const a = answer(); run = a; log.append(h('article', { class: 'q' }, q || 'See the image', images.length ? h('p', { class: 'note' }, `${images.length} image${images.length > 1 ? 's' : ''} attached`) : null), a.el); down();
   const context = [mem.size ? `[Files in the working folder: ${[...mem].map(([n, b]) => `${n} (${size(b.length)})`).join(', ')}. Open on the person's screen: ${open || 'none'}]` : '', edits.length ? `[Since your last message: ${edits.slice(-40).join('; ')}]` : '', images.length ? '[The attached images are part of this message]' : ''].filter(Boolean).join('\n'); const sentEdits = edits; edits = [];
   const past = chat.turns.map((t) => ({ role: t.role, text: t.text })); chat.turns.push({ role: 'user', text: q || '(image)' }); chat.title ||= (q || 'Image').slice(0, 60);
@@ -101,11 +101,12 @@ async function send(q) {
     if (!up) { a.wait('Loading the sales data. Your question runs as soon as it is here.'); await Promise.race([begun, new Promise((_, no) => ctl.signal.addEventListener('abort', () => no({ code: 'cancelled' })))]); a.wait(''); if (!up) throw { code: 'no_data', message: health.error }; status(''); }
     if (!sample) throw { code: 'no_claude' };
     const r = await agent.ask({ sample, turns: past, message: q || 'Look at the attached image and do what it calls for.', context, notes, images, tier: $('depth').value, signal: ctl.signal, onText: (t, n) => a.stream(t, n) });
-    health.model = r.model || 'not reported'; a.end(r.text, r.truncated ? 'The answer was cut short. Ask for the rest.' : ''); if (r.model) a.by(r.model); chat.turns.push({ role: 'assistant', text: r.text, blocks: a.blocks, trail: a.trail });
+    health.model = r.model || 'not reported'; a.end(r.text, r.truncated ? 'The answer was cut short. Ask for the rest.' : ''); if (r.model) a.by(r.model); chat.turns.push({ role: 'assistant', text: r.text, blocks: a.blocks, trail: a.trail }); ok = true;
   } catch (e) {
     const code = e?.code, part = e?.text ? a.final(e.text) : ''; if (code === 'cancelled') a.end(part || 'Stopped.'); else { a.end(part, code === 'no_data' ? `Your sales data could not be loaded, so nothing was asked. ${e.message || ''} Press Send to try again.` : WHY[code] || 'Something went wrong: ' + (e?.message || code || e)); box.value = q; edits = sentEdits.concat(edits); }
     chat.turns.push({ role: 'assistant', text: part || '(stopped before an answer)', blocks: a.blocks, trail: a.trail, failed: String(code || e?.message || 'error').slice(0, 200) }); mark('failed answer', { why: String(code || '') + ' ' + String(e?.message || '').slice(0, 200) });
   } finally { busy = null; run = null; $('go').textContent = 'Send'; if (up) status(''); store(); mark('answer', { ok: a.trail.filter((t) => t.ok).length, failed: a.trail.filter((t) => t.ok === false).length }); report(); if (!up && health.error) begin(); }
+  return ok;
 }
 const hooks = {
   step: (l, s) => run ? run.step(l, s) : { note() {}, done() {}, fail() {} }, finalText: (t) => run.final(t),
@@ -233,6 +234,6 @@ const started = (async () => {
 })();
 return {
   /** A request typed somewhere else in the tool. It starts a new chat unless one is running. */
-  async ask(q) { await started; if (busy || loading) { box.value = q; grow(); status('The current job has to finish first. Then press Send.'); return; } await load(); send(q); },
+  async ask(q) { await started; if (busy || loading) { box.value = q; grow(); status('The current job has to finish first. Then press Send.'); return false; } await load(); return send(q); },
   get draft() { return box.value; }, set draft(v) { box.value = v || ''; grow(); }, focus: () => box.focus(), busy: () => !!busy || loading };
 }
