@@ -42,7 +42,7 @@ def test_elements_exist(path):
 
 
 def test_every_page_has_a_module():
-    assert len(PAGES) == 15
+    assert len(PAGES) == 16
     for menu, module in PAGES.values():
         assert menu in PAGES
         assert (WEB / "js/views" / f"{module}.js").exists()
