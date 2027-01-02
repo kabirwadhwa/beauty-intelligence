@@ -1,0 +1,59 @@
+@import 'tailwindcss';
+
+@font-face {
+  font-family: 'Instrument Sans';
+  src: url('/fonts/instrument-sans.woff2') format('woff2');
+  font-weight: 400 500;
+  font-display: swap;
+}
+
+@theme {
+  --color-*: initial;
+  --color-ground: #ffffff;
+  --color-fill: #fafaf9;
+  --color-ink: #0a0a0a;
+  --color-body: #111111;
+  --color-muted: #666666;
+  --color-line: #e5e5e5;
+  --color-accent: #0022cc;
+  --color-accent-press: #001a99;
+  --color-eyebrow: #002fa7;
+  --color-white: #ffffff;
+  --color-transparent: transparent;
+  --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif;
+  --radius-card: 18px;
+  --radius-inner: 10px;
+  --radius-pill: 999px;
+}
+
+/* Type. Tracking tightens as size grows and opens for the small uppercase eyebrow. */
+@utility t-h1 { font-size: clamp(2.5rem, 5vw + 1rem, 5rem); letter-spacing: -0.065em; line-height: 1.04; font-weight: 400; text-wrap: balance; }
+@utility t-h2 { font-size: clamp(2rem, 2.5vw + 1.125rem, 3.375rem); letter-spacing: -0.05em; line-height: 1.04; font-weight: 400; text-wrap: balance; }
+@utility t-h3 { font-size: clamp(1.75rem, 1.4vw + 1.25rem, 2.5625rem); letter-spacing: -0.055em; line-height: 1.1; font-weight: 400; text-wrap: balance; }
+@utility t-sub { font-size: 1.5rem; letter-spacing: -0.03em; line-height: 1.2; font-weight: 400; text-wrap: balance; }
+@utility t-lead { font-size: 1.25rem; letter-spacing: -0.015em; line-height: 1.5; text-wrap: pretty; }
+@utility t-body { font-size: 0.9375rem; letter-spacing: -0.02em; line-height: 1.65; text-wrap: pretty; }
+@utility t-small { font-size: 0.8125rem; letter-spacing: -0.01em; line-height: 1.5; }
+@utility t-eyebrow { font-size: 0.6875rem; letter-spacing: 0.08em; line-height: 1.4; font-weight: 500; text-transform: uppercase; color: var(--color-eyebrow); }
+
+@utility wrap { width: 100%; max-width: 1248px; margin-inline: auto; padding-inline: 24px; }
+
+@layer base {
+  /* Flex and grid children may shrink, so long text wraps and never pushes the page wide. */
+  :where(header, main, footer) :where(*) { min-width: 0; }
+  html { color-scheme: light; scroll-padding-top: 80px; }
+  body { background: var(--color-ground); color: var(--color-body); font-family: var(--font-sans); font-synthesis: none; -webkit-font-smoothing: antialiased; }
+  h1, h2, h3, h4 { color: var(--color-ink); }
+  :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; border-radius: 4px; }
+  .on-dark :focus-visible { outline-color: #ffffff; }
+  summary { list-style: none; cursor: pointer; }
+  summary::-webkit-details-marker { display: none; }
+}
+
+/* One entrance, one observer (components/reveal.tsx). Without script, or with reduced motion, everything is simply visible. */
+.js .reveal { opacity: 0; transform: translateY(14px); transition: opacity 700ms cubic-bezier(.16, 1, .3, 1), transform 700ms cubic-bezier(.16, 1, .3, 1); }
+.js .reveal.in { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) {
+  .js .reveal { opacity: 1; transform: none; transition: none; }
+  *, *::before, *::after { transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}

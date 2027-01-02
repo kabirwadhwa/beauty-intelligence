@@ -1,0 +1,1 @@
+export const buttonClass = 'inline-flex min-h-11 items-center justify-center rounded-pill bg-accent px-5 text-[15px] tracking-[-0.02em] text-white transition-colors duration-200 hover:bg-accent-press';

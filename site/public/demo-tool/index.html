@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="company.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <button type="button" class="burger" id="burger" aria-expanded="false" aria-controls="side" aria-label="Menu"><i></i></button>
+  <a class="brand" id="brand" href="#home"></a>
+  <span class="tenant" id="tenant"></span>
+  <span class="demo" title="The retailer, its stores, brands and figures are made up">Demo data</span>
+  <button type="button" class="find" id="find"><span>Search<span class="w"> or ask</span></span><kbd id="find-key">Ctrl K</kbd></button>
+</header>
+<div class="app">
+  <aside class="rail" id="side">
+    <nav class="nav" id="nav" aria-label="Sections">
+      <a href="#ask" data-v="ask" class="first" id="nav-ask"></a>
+      <a href="#home" data-v="home">Home</a>
+      <a href="#company" data-v="company">Control room</a>
+      <a href="#customers" data-v="customers">Customers</a>
+      <a href="#products" data-v="products">Products</a>
+      <a href="#sales" data-v="sales">Sales</a>
+      <a href="#marketing" data-v="marketing">Marketing</a>
+      <a href="#market" data-v="market">Market</a>
+      <a href="#data" data-v="data">Data</a>
+    </nav>
+    <p class="foot">Sales to <b id="asof">…</b></p>
+  </aside>
+  <main class="main" id="main" tabindex="-1"></main>
+</div>
+<dialog class="pal" id="pal" aria-label="Search or ask"><input id="pal-q" type="search" autocomplete="off" placeholder="A brand, a store, a product or a request" aria-label="Search or ask" role="combobox" aria-expanded="true" aria-controls="pal-list"><div id="pal-list" role="listbox"></div></dialog>
+<div class="tip" id="tip" hidden></div>
+<script src="brand.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
