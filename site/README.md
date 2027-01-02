@@ -12,8 +12,8 @@ npm run build && npm start
 The name is the placeholder `BRANDNAME`. Replace it in two files, `lib/brand.ts` and `public/demo-tool/brand.js`, then retake the screens (below), because they show the name.
 
 ## Hero
-`/hero-options` shows three photos and one product-shot version. Pick one with `HERO` in `components/hero.tsx`, then delete that page.
-Photos (Pexels licence): A spray 10873814, B bottle 34036480, C wrist 4154204, at `https://www.pexels.com/photo/<id>/`.
+The photo is `public/img/hero/spray.webp`, used in `components/hero.tsx`. If you change it, check the white text against its brightest area and adjust the flat layer.
+Photo (Pexels licence): 10873814, at `https://www.pexels.com/photo/10873814/`.
 
 ## Demo
 `public/demo-tool/` is the real tool on a made-up retailer. Nothing in it comes from a real one.
