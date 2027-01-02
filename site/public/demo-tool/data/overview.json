@@ -1,0 +1,1 @@
+{"tenant":{"id":"demo","name":"Demo retailer","currency":"EUR"},"as_of":"2026-12-20","model":{"customers":1200757},"ranking":{"customers":118400,"top_decile_lift":4.3},"checks":{"tickets_without_card":0.1688}}
